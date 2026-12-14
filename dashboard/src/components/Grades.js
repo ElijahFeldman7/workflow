@@ -8,7 +8,8 @@ import { schoolYearFor, syncStudentVueClasses } from "../lib/studentvueClasses";
 const quiet = "rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50";
 const input = "grades-field min-w-0 rounded-md border border-input bg-background px-2.5 py-1.5 text-base text-foreground";
 const cacheDuration = 15 * 60 * 1000;
-const gradeColor = (grade) => grade === "A" ? "text-emerald-700 dark:text-emerald-400"
+const gradeColor = (grade, percent) => grade === "A"
+  ? Number.isFinite(percent) && percent < 95 ? "text-amber-600 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"
   : /^[A-F][+-]?$/.test(grade || "") ? "text-red-700 dark:text-red-400" : "text-muted-foreground";
 const messages = {
   "missing-extension": "Install the browser companion first",
@@ -32,7 +33,7 @@ function GradeValue({ percent, mark, projected = false }) {
       {projected && <span className="text-xs text-muted-foreground">Projected</span>}
       {Number.isFinite(percent) && <span className="text-muted-foreground">{Number(percent.toFixed(2))}%</span>}
       <span
-        className={`min-w-[1.75rem] text-right text-lg font-semibold ${gradeColor(letter)}`}
+        className={`min-w-[1.75rem] text-right text-lg font-semibold ${gradeColor(letter, percent)}`}
         title={mark && letter !== mark ? `StudentVUE mark ${mark}` : undefined}
       >
         {letter || "—"}
@@ -240,7 +241,7 @@ function RecentGrades({ items, onSelect }) {
                 <span className="flex shrink-0 items-center gap-2 text-right">
                   {item.isNew && <span className="text-xs text-primary">New grade</span>}
                   {percent < 80 && <span className="text-xs font-medium text-red-700 dark:text-red-400">Lock in</span>}
-                  <span className={`text-sm tabular-nums ${gradeColor(fcpsLetter(percent))}`}>{scoreLabel(item)}</span>
+                  <span className={`text-sm tabular-nums ${gradeColor(fcpsLetter(percent), percent)}`}>{scoreLabel(item)}</span>
                 </span>
               </button>
             </li>
