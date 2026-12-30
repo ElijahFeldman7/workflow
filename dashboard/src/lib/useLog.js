@@ -179,6 +179,11 @@ export function useLog(user) {
     [uid, run]
   );
 
+  const patchGoal = useCallback(
+    (id, changes) => run(update(ref(database, `users/${uid}/goals/${id}`), changes)),
+    [uid, run]
+  );
+
   const deleteGoal = useCallback(
     (id) => run(remove(ref(database, `users/${uid}/goals/${id}`))),
     [uid, run]
@@ -225,6 +230,7 @@ export function useLog(user) {
     groupKey,
     setGroupWeekly,
     addGoal,
+    patchGoal,
     deleteGoal,
     endEntry,
     isLoading: rawExercises === null || rawSets === null,

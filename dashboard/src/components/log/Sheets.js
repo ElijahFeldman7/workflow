@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { activeFields, cleanExtras, dateKeyOf, formatDuration, guessBetter, newField, secondsFromDigits } from "../../lib/log";
 import { todayKey } from "../../constants/work";
 import Fields from "./Fields";
+import BottomSheet from "../BottomSheet";
 
 const field =
   "w-full rounded-lg border border-border bg-background text-foreground px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-ring";
@@ -55,31 +56,14 @@ export const WeeklyPicker = ({ value, onChange }) => (
 );
 
 // Bottom sheet on phones, centred card on wider screens.
-export const Sheet = ({ title, onClose, children }) => {
-  useEffect(() => {
-    const onKey = (event) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(event) => event.stopPropagation()}
-        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-card text-foreground rounded-t-2xl sm:rounded-2xl shadow-lg p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5"
-      >
-        <h3 className="text-base font-semibold mb-4">{title}</h3>
-        {children}
-      </div>
+export const Sheet = ({ title, onClose, children }) => (
+  <BottomSheet onClose={onClose} label={title}>
+    <div className="px-5 sm:pt-5">
+      <h3 className="text-base font-semibold mb-4">{title}</h3>
+      {children}
     </div>
-  );
-};
+  </BottomSheet>
+);
 
 const KIND_OPTIONS = [
   ["count", "Counted"],

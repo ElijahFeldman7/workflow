@@ -43,6 +43,7 @@ const mockLog = (overrides = {}) => {
     groupKey: (name) => name.toLowerCase(),
     setGroupWeekly: jest.fn(),
     addGoal: jest.fn(),
+    patchGoal: jest.fn(),
     deleteGoal: jest.fn(),
     endEntry: jest.fn(),
     addField: jest.fn(),
@@ -241,6 +242,20 @@ describe("details and settings", () => {
     expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, {}, new Date("2026-12-28T17:45").getTime());
   });
 
+  test("a streak shows as a flame pill only once there is one", () => {
+    const monday = new Date();
+    monday.setHours(12, 0, 0, 0);
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - 7); // last week's Monday
+    const days = [0, 1, 2].map((d) => monday.getTime() + d * 86400000);
+    mockLog({
+      exercises: [inWorkout(pushups)],
+      groupSettings: { workout: { weekly: 3 } },
+      setsById: { p: days.map((at, i) => ({ id: String(i), at, value: 10 })) },
+    });
+    render(<Log user={user} />);
+    expect(screen.queryByLabelText(/week streak/)).toBeTruthy();
+  });
+
   test("streaks can be hidden from Log options", () => {
     mockLog({ exercises: [inWorkout(pushups)], groupSettings: { workout: { weekly: 3 } } });
     render(<Log user={user} />);
@@ -258,7 +273,7 @@ describe("the Workout group", () => {
       setsById: { p: [{ id: "a", at: Date.now(), value: 10 }] },
     });
     render(<Log user={user} />);
-    expect(screen.getAllByText("1 of 5 this week").length).toBeGreaterThan(0);
+    expect(screen.getByText("1/5")).toBeInTheDocument();
     tap("Workout");
     expect(screen.getByRole("button", { name: "Log a workout" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start workout" })).toBeInTheDocument();
@@ -346,16 +361,18 @@ describe("goals", () => {
     expect(log.addGoal).toHaveBeenCalledWith(expect.objectContaining({ type: "reach", trackerId: "r", target: 390, distance: 1, from: 474 }));
   });
 
-  test("goals show on their activity's card, measured from the start", () => {
+  test("goals show as chips on the card and open with their numbers", () => {
     mockLog({
       exercises: [inWorkout(run)],
       goals: [{ id: "g", type: "reach", trackerId: "r", target: 390, distance: 1, from: 474, start: "2026-12-30", end: "2027-12-31", createdAt: 1, group: "" }],
       setsById: { r: [{ id: "a", at: new Date("2026-12-29T12:00").getTime(), value: 474, x: { d: 1 } }] },
     });
     render(<Log user={user} />);
-    expect(screen.getByText("1 mi in 6:30")).toBeInTheDocument();
-    expect(screen.getByText("now 7:54")).toBeInTheDocument();
-    expect(screen.getByText(/^from 7:54 · next 7:30/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Run 6:30/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByText("0%")).toBeInTheDocument();
+    expect(dialog.getAllByText("7:54")).toHaveLength(2); // started, now
+    expect(dialog.getByText(/^next 7:30 · \d+s faster a month to make it$/)).toBeInTheDocument();
   });
 
   test("Every week sets the group's target instead of making a separate goal", () => {
@@ -379,5 +396,56 @@ describe("goals", () => {
     render(<Log user={user} />);
     expect(log.setGroupWeekly).toHaveBeenCalledWith("Workout", 5);
     expect(log.deleteGoal).toHaveBeenCalledWith("old");
+  });
+});
+
+describe("starting points and cancelling", () => {
+  test("a typed starting point replaces your current best", () => {
+    const bike = inWorkout(normalizeExercise("b", { name: "Bike", kind: "count", createdAt: 6 }));
+    const log = mockLog({ exercises: [bike], setsById: { b: [{ id: "a", at: Date.now() - 86400000, value: 52 }] } });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "+ Goal" }));
+    const dialog = within(screen.getByRole("dialog", { name: "New goal" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Bike" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Reach a best" }));
+    expect(dialog.getByText(/your best now is 52/)).toBeInTheDocument();
+    fireEvent.change(dialog.getByLabelText("Target"), { target: { value: "104" } });
+    fireEvent.change(dialog.getByLabelText("Starting from"), { target: { value: "20" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Add goal" }));
+    expect(log.addGoal).toHaveBeenCalledWith(expect.objectContaining({ type: "reach", trackerId: "b", target: 104, from: 20 }));
+  });
+
+  test("the starting point can be changed later from the goal", () => {
+    const log = mockLog({
+      exercises: [inWorkout(run)],
+      goals: [{ id: "g", type: "reach", trackerId: "r", target: 390, distance: 1, from: 474, start: "2026-12-30", end: "2027-12-31", createdAt: 1, group: "" }],
+    });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: /Run 6:30/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Change starting point" }));
+    fireEvent.change(screen.getByLabelText("Starting from"), { target: { value: "800" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+    expect(log.patchGoal).toHaveBeenCalledWith("g", { from: 480 });
+  });
+
+  test("cancelling a workout with entries asks, and Remove deletes them", () => {
+    const startedAt = Date.now() - 60000;
+    localStorage.setItem("logSession:u1", JSON.stringify({ group: "Workout", startedAt, activeId: "p", bests: 0 }));
+    const log = mockLog({ exercises: [inWorkout(pushups)], setsById: { p: [{ id: "a", at: startedAt + 1000, value: 20 }] } });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(log.deleteSet).toHaveBeenCalledWith("p", "a");
+    expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
+  });
+
+  test("cancelling an empty workout just ends it", () => {
+    localStorage.setItem("logSession:u1", JSON.stringify({ group: "Workout", startedAt: Date.now(), activeId: "p", bests: 0 }));
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
+    expect(log.deleteSet).not.toHaveBeenCalled();
   });
 });

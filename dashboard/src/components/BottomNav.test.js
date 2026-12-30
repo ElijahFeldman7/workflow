@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import BottomNav, { splitTabs } from "./BottomNav";
 
 const navItems = [
@@ -93,13 +93,13 @@ test("More is highlighted when a tab inside it is open", () => {
   expect(screen.getByRole("button", { name: "More" }).className).toContain("text-primary");
 });
 
-test("escape and tapping outside close the sheet", () => {
+test("escape and tapping outside close the sheet after it slides away", async () => {
   setup();
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   fireEvent.keyDown(window, { key: "Escape" });
-  expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
 
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   fireEvent.click(screen.getByRole("dialog", { name: "More" }).parentElement);
-  expect(screen.queryByRole("dialog", { name: "More" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "More" })).toBeNull());
 });

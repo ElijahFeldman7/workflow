@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import BottomSheet from "./BottomSheet";
 
 // Phone-only tab bar. The first few tabs sit at the bottom within thumb
 // reach; everything else, plus settings and sign out, is under "More".
@@ -43,20 +44,6 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
   const { primary, rest } = splitTabs(navItems);
   const moreActive = activeTab === "settings" || rest.some((item) => item.id === activeTab);
 
-  useEffect(() => {
-    if (!moreOpen) return undefined;
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setMoreOpen(false);
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [moreOpen]);
-
   const pick = (id) => {
     setActiveTab(id);
     setMoreOpen(false);
@@ -71,14 +58,14 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
   return (
     <>
       {moreOpen && (
-        <div className="lg:hidden fixed inset-0 z-40 flex items-end bg-black/40" onClick={() => setMoreOpen(false)}>
-          <div
-            role="dialog"
-            aria-label="More"
-            className="w-full bg-card text-foreground rounded-t-xl shadow-lg pb-[calc(4rem+env(safe-area-inset-bottom))]"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mx-auto mt-2 mb-1 h-1 w-10 rounded-full bg-muted-foreground/30" />
+        <BottomSheet
+          onClose={() => setMoreOpen(false)}
+          label="More"
+          zIndex="z-40"
+          maxWidth=""
+          padBottom="pb-[calc(4.5rem+env(safe-area-inset-bottom))]"
+        >
+          <div>
             <nav className="grid grid-cols-3 gap-1 p-3">
               {rest.map((item) => (
                 <button
@@ -119,7 +106,7 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
               </button>
             </div>
           </div>
-        </div>
+        </BottomSheet>
       )}
 
       <nav
