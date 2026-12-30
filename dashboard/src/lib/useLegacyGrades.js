@@ -33,11 +33,11 @@ export function saveGrades(uid, gradebook) {
   }
 }
 
-export function rememberGradeConnection(uid, connected) {
+export function rememberGradeConnection(uid, connected, keepGrades = false) {
   if (!uid) return;
   try {
     // Disconnecting, signing out and hiding the tab also remove saved grades.
-    if (!connected && loadSavedGrades(uid)) localStorage.removeItem(gradesKey);
+    if (!connected && !keepGrades && loadSavedGrades(uid)) localStorage.removeItem(gradesKey);
     if (connected) localStorage.setItem(reconnectKey, uid);
     else if (shouldReconnectGrades(uid)) localStorage.removeItem(reconnectKey);
   } catch {

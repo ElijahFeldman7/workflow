@@ -411,15 +411,23 @@ describe("App component", () => {
       }
     });
 
-    test("shows saved grades at once and removes them on disconnect", () => {
+    test("keeps saved grades hidden until sign-in, then shows them while updating", () => {
       localStorage.setItem("workPrefs", JSON.stringify({ showGrades: true }));
       saveGrades(mockUser.uid, {
         status: "ok", term: "Q2", updatedAt: Date.now(),
         courses: [{ name: "Saved Algebra", period: "1", percent: 95, mark: "A", assignments: [], categories: [] }],
       });
+      const fetch = global.fetch;
+      global.fetch = jest.fn(() => new Promise(() => {}));
       renderApp();
       fireEvent.click(screen.getByRole("button", { name: "Grades" }));
+      expect(screen.queryByText("Saved Algebra")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Connect StudentVUE" }));
+      fireEvent.change(screen.getByLabelText("Student ID"), { target: { value: "synthetic" } });
+      fireEvent.change(screen.getByLabelText("FCPS password"), { target: { value: "synthetic" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
       expect(screen.getByText("Saved Algebra")).toBeVisible();
+      global.fetch = fetch;
       fireEvent.click(screen.getByRole("button", { name: "StudentVUE" }));
       fireEvent.click(screen.getByRole("button", { name: "Clear grades" }));
       expect(screen.queryByText("Saved Algebra")).not.toBeInTheDocument();

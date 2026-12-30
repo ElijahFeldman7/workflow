@@ -255,7 +255,7 @@ function RecentGrades({ items, onSelect }) {
   );
 }
 
-function Connection({ open, onOpen, resume, legacy, snapshot, importing, status, onConnect, onImport, onDisconnect }) {
+function Connection({ saved, open, onOpen, resume, legacy, snapshot, importing, status, onConnect, onImport, onDisconnect }) {
   const buttonRef = useRef(null);
   const studentId = useRef(null);
   const password = useRef(null);
@@ -347,7 +347,7 @@ function Connection({ open, onOpen, resume, legacy, snapshot, importing, status,
                   </button>
                 </div>
               </details>
-              {snapshot && <button type="button" className={quiet} onClick={onDisconnect}>Clear grades</button>}
+              {(snapshot || saved) && <button type="button" className={quiet} onClick={onDisconnect}>Clear grades</button>}
             </>
           )}
         </div>
@@ -358,15 +358,16 @@ function Connection({ open, onOpen, resume, legacy, snapshot, importing, status,
 
 export default function Grades({ user, active = true, showGraph = false }) {
   const uid = user?.uid;
-  const [saved] = useState(() => loadSavedGrades(uid));
-  const [snapshot, setSnapshot] = useState(saved);
+  // Saved grades stay hidden until the student signs in again.
+  const [saved, setSaved] = useState(() => loadSavedGrades(uid));
+  const [snapshot, setSnapshot] = useState(null);
   const [status, setStatus] = useState("");
   const [importing, setImporting] = useState(false);
   const [resume, setResume] = useState(() => shouldReconnectGrades(uid));
   const [authOpen, setAuthOpen] = useState(resume);
   const [selected, setSelected] = useState(null);
   const [scenarios, setScenarios] = useState({});
-  const [recent, setRecent] = useState(() => saved ? recentGrades(saved, null, new Map()).items : []);
+  const [recent, setRecent] = useState([]);
   const [notice, setNotice] = useState("");
   const previous = useRef(saved);
   const detected = useRef(new Map());
@@ -412,10 +413,14 @@ export default function Grades({ user, active = true, showGraph = false }) {
     }
     if (result.status === "ok") rememberGradeConnection(uid, true);
     if (result.status === "legacy-sign-in-failed" || result.status === "legacy-paused") {
-      rememberGradeConnection(uid, false);
+      // A mistyped password hides the saved grades but does not delete them.
+      rememberGradeConnection(uid, false, true);
+      clearGrades();
+      previous.current = loadSavedGrades(uid);
+      setAuthOpen(true);
     }
     showResult(shown);
-  }, [uid, showResult]);
+  }, [uid, showResult, clearGrades]);
   const legacy = useLegacyGrades({ active, onResult: handleLegacyResult });
 
   useEffect(() => {
@@ -452,14 +457,22 @@ export default function Grades({ user, active = true, showGraph = false }) {
     legacy.disconnect();
     rememberGradeConnection(uid, false);
     setResume(false);
+    setSaved(null);
     clearGrades();
     setStatus("");
     setAuthOpen(false);
   };
   const connect = (username, password) => {
     setResume(false);
-    // Saved grades stay on screen while the new ones load.
-    if (!snapshot?.updatedAt) clearGrades();
+    // Show the saved grades right away while the new ones load.
+    const cached = loadSavedGrades(uid);
+    if (!cached) clearGrades();
+    else setAuthOpen(false); // Keep the menu from covering the saved grades.
+    if (cached && !snapshot?.updatedAt) {
+      previous.current = cached;
+      setSnapshot(cached);
+      setRecent(recentGrades(cached, null, new Map()).items);
+    }
     setStatus("");
     legacy.connect(username, password);
   };
@@ -518,6 +531,7 @@ export default function Grades({ user, active = true, showGraph = false }) {
                 resume={resume}
                 legacy={legacy}
                 snapshot={snapshot}
+                saved={saved}
                 importing={importing}
                 status={status}
                 onConnect={connect}
