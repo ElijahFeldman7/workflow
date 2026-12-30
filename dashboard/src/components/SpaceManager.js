@@ -42,7 +42,7 @@ const ColorPicker = ({ value, onChange }) => (
 
 const SpaceForm = ({ draft, setDraft, onSave, onCancel, saveLabel }) => (
   <div className="p-4 rounded-md border border-dashed border-border bg-muted/40">
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
           Name
@@ -247,7 +247,7 @@ const SpaceManager = ({ user }) => {
   const archivedCount = spaces.filter((space) => space.archived).length;
 
   return (
-    <div className="bg-card shadow rounded-md p-6 transition-colors duration-200">
+    <div className="bg-card shadow rounded-md p-4 sm:p-6 transition-colors duration-200">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-xl font-semibold text-foreground">
           Classes &amp; Activities
@@ -296,7 +296,7 @@ const SpaceManager = ({ user }) => {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((space) => {
           const color = colorOf(space.color);
           const stats = counts.get(space.id) || { open: 0, overdue: 0 };
@@ -318,7 +318,7 @@ const SpaceManager = ({ user }) => {
           return (
             <div
               key={space.id}
-              className={`group relative border-l-4 ${color.bar} border border-border rounded-md p-3 ${
+              className={`group relative min-w-0 border-l-4 ${color.bar} border border-border rounded-md p-3 ${
                 space.archived ? "opacity-50" : ""
               } hover:border-muted-foreground/50 transition-colors`}
             >

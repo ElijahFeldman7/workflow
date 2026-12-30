@@ -1,6 +1,47 @@
 import React, { useState, useEffect } from "react";
 import { database } from "../firebase";
 import { dbRef, onValueRef, updateData, setData } from "../firebaseHelpers";
+import { useLog } from "../lib/useLog";
+import { useWorkPrefs } from "../lib/workPrefs";
+
+// Habits can move into the Log tab, which adds streaks, heatmaps and goals.
+const CopyToLog = ({ user }) => {
+  const { importHabits, isLoading } = useLog(user);
+  const [, setPref] = useWorkPrefs();
+  const [state, setState] = useState({ busy: false, result: null, error: "" });
+
+  const copy = async () => {
+    setState({ busy: true, result: null, error: "" });
+    try {
+      const result = await importHabits();
+      setPref("showLog", true);
+      setState({ busy: false, result, error: "" });
+    } catch (err) {
+      setState({ busy: false, result: null, error: err?.message || "Could not copy" });
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-primary/10 px-4 py-3 text-sm">
+      <span className="text-foreground">
+        {state.result
+          ? `Copied ${state.result.habits} habit${state.result.habits === 1 ? "" : "s"} and ${state.result.added} day${state.result.added === 1 ? "" : "s"} to Log (group "Habits"). You can hide this tab in Settings → Tabs.`
+          : state.error
+          ? state.error
+          : "Habits now fit in the Log tab, with weekly streaks, heatmaps and goals."}
+      </span>
+      {!state.result && (
+        <button
+          onClick={copy}
+          disabled={state.busy || isLoading}
+          className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-50"
+        >
+          {state.busy ? "Copying…" : "Copy to Log"}
+        </button>
+      )}
+    </div>
+  );
+};
 
 const HabitTracker = ({ user }) => {
   const [habits, setHabits] = useState(["Workout", "Read", "Relax"]);
@@ -135,7 +176,9 @@ const HabitTracker = ({ user }) => {
   const displayHabits = isEditing ? tempHabits : habits;
 
   return (
-    <div className="bg-card shadow rounded-lg p-6 max-w-4xl mx-auto relative transition-colors duration-200">
+    <>
+    <CopyToLog user={user} />
+    <div className="bg-card shadow rounded-lg p-4 sm:p-6 max-w-4xl mx-auto relative transition-colors duration-200">
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-xl font-semibold text-foreground">
           Habit Tracker
@@ -198,8 +241,8 @@ const HabitTracker = ({ user }) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-[1.5fr_repeat(7,_1fr)] gap-2 mb-4">
-        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider self-end pb-1 pl-2">
+      <div className="grid grid-cols-[minmax(4.75rem,1.5fr)_repeat(7,minmax(0,1fr))] gap-1 sm:gap-2 mb-4">
+        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider self-end pb-1 sm:pl-2 truncate">
           {isEditing ? "Editing Mode" : "Habit"}
         </div>
         {days.map((day, i) => (
@@ -211,7 +254,7 @@ const HabitTracker = ({ user }) => {
               <div className="w-1.5 h-1.5 rounded-full bg-muted-foreground mb-0.5"></div>
             )}
             <div
-              className={`text-sm font-medium ${
+              className={`text-xs sm:text-sm font-medium ${
                 i === currentDayIndex
                   ? "text-foreground"
                   : "text-muted-foreground"
@@ -227,7 +270,7 @@ const HabitTracker = ({ user }) => {
         {displayHabits.map((habit, hIndex) => (
           <div
             key={hIndex}
-            className="grid grid-cols-[1.5fr_repeat(7,_1fr)] gap-2 items-center p-2 rounded-lg"
+            className="grid grid-cols-[minmax(4.75rem,1.5fr)_repeat(7,minmax(0,1fr))] gap-1 sm:gap-2 items-center py-2 sm:p-2 rounded-lg"
           >
             <div className="pr-2">
               {isEditing ? (
@@ -264,7 +307,7 @@ const HabitTracker = ({ user }) => {
                   />
                 </div>
               ) : (
-                <div className="font-medium text-foreground truncate pl-2">
+                <div className="font-medium text-foreground truncate sm:pl-2">
                   {habit}
                 </div>
               )}
@@ -282,7 +325,7 @@ const HabitTracker = ({ user }) => {
                     onClick={() => toggleHabit(hIndex, dateStr)}
                     disabled={isEditing}
                     className={`
-                                w-8 h-8 rounded-md flex items-center justify-center transition-all duration-200
+                                w-full max-w-[2rem] aspect-square rounded-md flex items-center justify-center transition-all duration-200
                                 ${
                                   isChecked
                                     ? "bg-primary text-primary-foreground"
@@ -412,6 +455,7 @@ const HabitTracker = ({ user }) => {
         </div>
       )}
     </div>
+    </>
   );
 };
 

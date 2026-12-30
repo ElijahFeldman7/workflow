@@ -161,8 +161,8 @@ const Planner = ({ user }) => {
           fetching your plan...
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] items-start">
-          <div className="order-2 lg:order-1">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[19rem_minmax(0,1fr)] items-start">
+          <div className="order-2 lg:order-1 min-w-0">
             <Backlog
               groups={groups}
               spaceById={spaceById}
@@ -196,7 +196,7 @@ const Planner = ({ user }) => {
                 onOpen={(entry) => setMenuId(entry.id)}
               />
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <DayTray
                   tray={day.tray}
                   timed={day.timed}

@@ -9,6 +9,9 @@ export const DEFAULT_PREFS = {
   showPast: false,
   showGrades: false,
   showGradeGraph: false,
+  showLog: false,
+  hideHabits: false,
+  logStreaks: true,
   neuralCapture: false,
   calendarView: "month",
   plannerView: "day",
@@ -28,6 +31,9 @@ export function readPrefs() {
       showPast: !!saved.showPast,
       showGrades: saved.showGrades === true,
       showGradeGraph: saved.showGradeGraph === true,
+      showLog: saved.showLog === true,
+      hideHabits: saved.hideHabits === true,
+      logStreaks: saved.logStreaks !== false,
       neuralCapture: !!saved.neuralCapture,
       calendarView: CALENDAR_VIEWS.includes(saved.calendarView)
         ? saved.calendarView

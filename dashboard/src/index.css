@@ -352,3 +352,18 @@ html {
     user-select: none;
   }
 }
+
+@media (hover: none) {
+  /* Controls that appear on hover are always shown on touch screens. */
+  .group .group-hover\:opacity-100 {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 1023px) {
+  /* Nothing should scroll sideways on a phone; anything too wide is a bug,
+     but clip it rather than let the whole page slide. */
+  body {
+    overflow-x: clip;
+  }
+}

@@ -242,6 +242,25 @@ const UserSettings = ({ user }) => {
           Tabs
         </h3>
         <div className="flex items-center justify-between py-3">
+          <div>
+            <p className="text-sm font-medium text-foreground">Log</p>
+            <p className="text-sm text-muted-foreground">Workouts and anything else you track</p>
+          </div>
+          <Switch
+            on={workPrefs.showLog}
+            onClick={() => setWorkPref("showLog", !workPrefs.showLog)}
+            label="Show Log tab"
+          />
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <p className="text-sm font-medium text-foreground">Habits</p>
+          <Switch
+            on={!workPrefs.hideHabits}
+            onClick={() => setWorkPref("hideHabits", !workPrefs.hideHabits)}
+            label="Show Habits tab"
+          />
+        </div>
+        <div className="flex items-center justify-between py-3">
           <p className="text-sm font-medium text-foreground">Grades</p>
           <Switch
             on={workPrefs.showGrades}

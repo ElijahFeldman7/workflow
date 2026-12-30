@@ -31,6 +31,11 @@ const inFlight = new Set();
 // Bumped whenever the calendar is switched or disconnected, so a pull that
 // started before then knows its answer is for a calendar no longer wanted.
 const epochs = new Map();
+// When this tab last finished a pull, per uid. Plan and Calendar both mount
+// the hook, so switching between them shouldn't pull Google again each time.
+const lastPull = new Map();
+const FRESH_MS = 2 * 60 * 1000;
+export const resetPullClock = () => lastPull.clear();
 const epochOf = (uid) => epochs.get(uid) || 0;
 const bumpEpoch = (uid) => epochs.set(uid, epochOf(uid) + 1);
 
@@ -226,6 +231,7 @@ export function useGoogleSync(user) {
       if (epochOf(user.uid) !== epoch) return;
 
       await replaceGoogleEvents(user.uid, entries);
+      lastPull.set(user.uid, Date.now());
       await saveConfig({ lastSyncedAt: Date.now() });
 
       setStatus("idle");
@@ -251,7 +257,7 @@ export function useGoogleSync(user) {
   useEffect(() => {
     if (!user || !config.calendarId || !config.autoSync || needsAuth)
       return undefined;
-    syncNow();
+    if (Date.now() - (lastPull.get(user.uid) || 0) > FRESH_MS) syncNow();
     const timer = setInterval(syncNow, AUTO_SYNC_MS);
     return () => clearInterval(timer);
   }, [user, config.calendarId, config.autoSync, needsAuth, syncNow]);

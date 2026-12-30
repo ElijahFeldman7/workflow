@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useEffect } from "react";
 import { layoutTimed, hourRange, isTimedBlock } from "../lib/calendar";
 import { DayChip } from "./InlineFields";
+import { useNowMinutes } from "../lib/useNow";
 import { NEUTRAL_CHIP, colorOf, formatTime, priorityOf } from "../constants/work";
 
 const PX_PER_MINUTE = 0.8;
@@ -56,10 +57,7 @@ const WeekGrid = ({
     return list;
   }, [range.start, range.end]);
 
-  const nowMinutes = useMemo(() => {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes();
-  }, []);
+  const nowMinutes = useNowMinutes();
 
   const showsToday = days.some((day) => day.key === today);
   const nowVisible =
@@ -90,7 +88,7 @@ const WeekGrid = ({
   return (
     <div
       ref={scrollRef}
-      className="relative border border-border rounded overflow-y-auto max-h-[34rem]"
+      className="relative border border-border rounded overflow-y-auto max-h-[34rem] min-w-[40rem] md:min-w-0"
     >
       <div className="sticky top-0 z-20 bg-card">
         <div className={COLUMNS}>

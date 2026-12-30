@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import LinkedText from "./LinkedText";
 import QuickAdd from "./QuickAdd";
 import WorkList from "./WorkList";
 import WeekGrid from "./WeekGrid";
@@ -142,6 +143,14 @@ const CalendarView = ({ user }) => {
     : year === fromDateKey(today).getFullYear() &&
       month === fromDateKey(today).getMonth();
 
+  const dotClass = (item) => {
+    const space = spaceById.get(item.spaceId);
+    if (isDone(item)) return "bg-muted-foreground/30";
+    if (space && prefs.colors) return colorOf(space.color).dot;
+    if (item.origin === "google" || item.id?.startsWith?.("gcal:")) return "bg-muted-foreground";
+    return "bg-primary";
+  };
+
   const chipClass = (item) => {
     const space = spaceById.get(item.spaceId);
     if (isDone(item)) return "bg-muted text-muted-foreground line-through";
@@ -170,8 +179,8 @@ const CalendarView = ({ user }) => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4">
-      <div className="bg-card shadow rounded-md p-6 transition-colors duration-200">
-        <div className="flex items-center justify-between gap-3 pb-4">
+      <div className="bg-card shadow rounded-md p-3 sm:p-6 transition-colors duration-200">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-3 sm:pb-4">
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => step(-1)}
@@ -182,7 +191,7 @@ const CalendarView = ({ user }) => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
             </button>
-            <h2 className="text-xl font-semibold text-foreground truncate">
+            <h2 className="text-lg sm:text-xl font-semibold text-foreground whitespace-nowrap">
               {isWeek ? weekLabel(weekDays) : monthLabel(year, month)}
             </h2>
             <button
@@ -196,7 +205,7 @@ const CalendarView = ({ user }) => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
             {gcal.connected && (
               <button
                 onClick={gcal.needsAuth ? gcal.connectGoogle : gcal.syncNow}
@@ -321,6 +330,7 @@ const CalendarView = ({ user }) => {
         )}
 
         {!isLoading && !tasksLoading && isWeek && (
+          <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0">
           <WeekGrid
             days={weekDays}
             itemsByDate={itemsByDate}
@@ -332,6 +342,7 @@ const CalendarView = ({ user }) => {
             selected={selected}
             onSelectDay={setSelected}
           />
+          </div>
         )}
 
         {!isLoading && !tasksLoading && !isWeek && (
@@ -360,11 +371,11 @@ const CalendarView = ({ user }) => {
                   <div
                     key={day.key}
                     onClick={() => pickDay(day.key)}
-                    className={`min-h-[5.5rem] p-1.5 text-left align-top cursor-pointer transition-colors ${
+                    className={`min-w-0 min-h-[3.25rem] sm:min-h-[5.5rem] p-1 sm:p-1.5 text-left align-top cursor-pointer transition-colors ${
                       day.inMonth ? "bg-card" : "bg-muted/30"
                     } ${isSelected ? "ring-1 ring-inset ring-ring" : "hover:bg-muted/40"}`}
                   >
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-center sm:justify-between mb-1">
                       <button
                         onClick={(event) => {
                           event.stopPropagation();
@@ -372,7 +383,7 @@ const CalendarView = ({ user }) => {
                         }}
                         aria-label={longDayLabel(day.key)}
                         aria-pressed={isSelected}
-                        className={`text-xs w-5 h-5 flex items-center justify-center rounded-full ${
+                        className={`text-sm sm:text-xs w-7 h-7 sm:w-5 sm:h-5 flex items-center justify-center rounded-full ${
                           isToday
                             ? "bg-primary text-primary-foreground font-medium"
                             : day.inMonth
@@ -384,13 +395,21 @@ const CalendarView = ({ user }) => {
                       </button>
                       {overdue > 0 && (
                         <span
-                          className="h-1.5 w-1.5 rounded-full bg-destructive"
+                          className="hidden sm:block h-1.5 w-1.5 rounded-full bg-destructive"
                           title={`${overdue} overdue`}
                         />
                       )}
                     </div>
 
-                    <div className="space-y-0.5">
+                    {/* Phones: a dot per item; the list under the calendar has the details. */}
+                    <div className="sm:hidden flex flex-wrap justify-center gap-0.5" aria-hidden="true">
+                      {overdue > 0 && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
+                      {dayItems.slice(0, 4).map((item) => (
+                        <span key={item.id} className={`h-1.5 w-1.5 rounded-full ${dotClass(item)}`} />
+                      ))}
+                    </div>
+
+                    <div className="hidden sm:block space-y-0.5">
                       {shown.map((item) => (
                         <DayChip
                           key={item.id}
@@ -425,7 +444,7 @@ const CalendarView = ({ user }) => {
       </div>
 
       {!isLoading && (
-        <div className="bg-card shadow rounded-md p-6 transition-colors duration-200">
+        <div className="bg-card shadow rounded-md p-4 sm:p-6 transition-colors duration-200">
           <div className="flex items-baseline justify-between pb-4">
             <h3 className="text-sm font-medium text-foreground">
               {selected === today ? "Today" : longDayLabel(selected)}
@@ -492,7 +511,7 @@ const CalendarView = ({ user }) => {
                     key={entry.id}
                     className="flex items-baseline gap-3 text-sm text-muted-foreground"
                   >
-                    <span className="tabular-nums text-xs w-24 flex-shrink-0">
+                    <span className="tabular-nums text-xs w-[7.5rem] whitespace-nowrap flex-shrink-0">
                       {entry.when.time
                         ? `${formatTime(entry.when.time)}${
                             entry.when.endTime
@@ -503,7 +522,7 @@ const CalendarView = ({ user }) => {
                     </span>
                     <span className="truncate">{entry.title}</span>
                     {entry.location && (
-                      <span className="text-xs truncate">@ {entry.location}</span>
+                      <span className="text-xs truncate">@ <LinkedText text={entry.location} /></span>
                     )}
                   </li>
                 ))}

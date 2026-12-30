@@ -288,18 +288,25 @@ const FocusTimer = ({ user }) => {
   const setWorkDuration = (value) => setDraft((prev) => ({ ...prev, work: value }));
   const setBreakDuration = (value) => setDraft((prev) => ({ ...prev, break: value }));
 
+  // On a phone the timer is a plain card: no dragging, resizing or saved offset.
+  const compact = typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 1023px)")?.matches);
+
   return (
     <div
-      className="absolute bg-card shadow-2xl rounded-2xl border border-border cursor-move select-none overflow-hidden resize-both transition-colors duration-200"
-      onMouseDown={handleMouseDown}
+      className={`absolute bg-card shadow-2xl rounded-2xl border border-border select-none overflow-hidden transition-colors duration-200 ${
+        compact ? "" : "cursor-move resize-both"
+      }`}
+      onMouseDown={compact ? undefined : handleMouseDown}
       style={{
         left: "50%",
         top: "50%",
-        width: "500px",
-        height: "400px",
-        minWidth: "320px",
+        width: compact ? "calc(100vw - 1.5rem)" : "500px",
+        height: compact ? "min(400px, 60dvh)" : "400px",
+        minWidth: compact ? 0 : "320px",
         minHeight: "300px",
-        transform: `translate(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px))`,
+        transform: compact
+          ? "translate(-50%, -50%)"
+          : `translate(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px))`,
         transition: isDragging.current ? "none" : "transform 0.1s ease-out",
       }}
     >

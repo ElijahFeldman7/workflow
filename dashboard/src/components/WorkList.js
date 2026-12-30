@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { firstLink } from "../lib/links";
 import { InlineText, InlineDate, DoneBox, EventMark } from "./InlineFields";
 import { IconButton, PencilIcon, TrashIcon } from "./Icons";
 import {
@@ -42,7 +43,7 @@ const fieldLabel = "text-xs text-muted-foreground";
 
 const DetailsStrip = ({ item, spaces, onPatch, onClose }) => (
   <div className="px-3 py-3 mb-1 bg-muted/40 rounded-md">
-    <div className="grid gap-3 sm:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
       <div>
         <label className={fieldLabel}>Class</label>
         <select
@@ -142,13 +143,29 @@ const DetailsStrip = ({ item, spaces, onPatch, onClose }) => (
           </div>
           <div>
             <label className={fieldLabel}>Location</label>
-            <input
-              type="text"
-              value={item.location}
-              onChange={(e) => onPatch({ location: e.target.value })}
-              className={field}
-              aria-label="Location"
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={item.location}
+                onChange={(e) => onPatch({ location: e.target.value })}
+                className={field}
+                aria-label="Location"
+              />
+              {firstLink(item.location) && (
+                <a
+                  href={firstLink(item.location)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open location link"
+                  title={firstLink(item.location)}
+                  className="flex-shrink-0 p-1.5 rounded text-primary hover:bg-muted"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              )}
+            </div>
           </div>
         </>
       )}

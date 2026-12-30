@@ -73,15 +73,16 @@ export function weekLabel(days) {
   const first = fromDateKey(days[0].key);
   const last = fromDateKey(days[6].key);
   const sameMonth = first.getMonth() === last.getMonth();
+  const sameYear = first.getFullYear() === last.getFullYear();
 
   const left = first.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+    year: sameYear ? undefined : "numeric",
   });
   const right = last.toLocaleDateString("en-US", {
-    month: sameMonth ? undefined : "short",
+    month: sameMonth && sameYear ? undefined : "short",
     day: "numeric",
-    year: first.getFullYear() === last.getFullYear() ? undefined : "numeric",
   });
 
   return `${left} – ${right}, ${last.getFullYear()}`;

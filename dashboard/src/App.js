@@ -10,6 +10,7 @@ import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 
 import Planner from "./components/Planner";
+import Log from "./components/Log";
 import WorkTracker from "./components/WorkTracker";
 import KnowledgeBase from "./components/KnowledgeBase";
 import CalendarView from "./components/CalendarView";
@@ -22,9 +23,10 @@ import { useWorkPrefs } from "./lib/workPrefs";
 import { rememberGradeConnection, shouldReconnectGrades } from "./lib/useLegacyGrades";
 import { tabFromUrl } from "./lib/pwa";
 
-export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph }) => [
+export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, showLog, hideHabits }) => [
   { id: "work", label: "Work", component: <WorkTracker user={user} /> },
   { id: "plan", label: "Plan", component: <Planner user={user} /> },
+  ...(showLog ? [{ id: "log", label: "Log", component: <Log user={user} /> }] : []),
   { id: "notes", label: "Knowledge", component: <KnowledgeBase user={user} /> },
   { id: "calendar", label: "Calendar", component: <CalendarView user={user} /> },
   ...(showGrades ? [{
@@ -33,7 +35,7 @@ export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph }) =
     component: <Grades user={user} active={activeTab === "grades"} showGraph={showGradeGraph} />,
   }] : []),
   { id: "focus", label: "Focus", component: <FocusTimer user={user} /> },
-  { id: "habits", label: "Habits", component: <HabitTracker user={user} /> },
+  ...(hideHabits ? [] : [{ id: "habits", label: "Habits", component: <HabitTracker user={user} /> }]),
   { id: "links", label: "Links", component: <QuickLinks user={user} /> },
   {
     id: "settings",

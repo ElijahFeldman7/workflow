@@ -2,7 +2,7 @@ import fs from "fs";
 import nodePath from "path";
 import { renderHook, act } from "@testing-library/react";
 import { ref, get, set, update, remove } from "firebase/database";
-import { useGoogleSync } from "./useGoogleSync";
+import { resetPullClock, useGoogleSync } from "./useGoogleSync";
 import { listEvents, hasToken, connect, listCalendars } from "./googleCalendar";
 import { todayKey } from "../constants/work";
 
@@ -43,6 +43,7 @@ const writesTo = (suffix) =>
     .map(([, payload]) => payload);
 
 beforeEach(() => {
+  resetPullClock();
   ref.mockImplementation((db, path) => ({ path: path || "" }));
   set.mockResolvedValue();
   update.mockResolvedValue();

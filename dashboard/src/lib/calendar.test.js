@@ -117,6 +117,7 @@ test("stepping weeks crosses month boundaries", () => {
 test("the week label collapses a shared month", () => {
   expect(weekLabel(weekMatrix("2026-09-09"))).toBe("Sep 6 – 12, 2026");
   expect(weekLabel(weekMatrix("2026-10-01"))).toBe("Sep 27 – Oct 3, 2026");
+  expect(weekLabel(weekMatrix("2026-12-30"))).toBe("Dec 27, 2026 – Jan 2, 2027");
 });
 
 test("a month is always six full weeks", () => {

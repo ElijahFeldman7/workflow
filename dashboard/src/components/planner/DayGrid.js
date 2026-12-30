@@ -10,6 +10,7 @@ import {
 } from "../../lib/planner";
 import { DoneBox } from "../InlineFields";
 import { isTimeValue } from "../../constants/work";
+import { useNowMinutes } from "../../lib/useNow";
 import {
   FIXED_TONE,
   PX_PER_MINUTE,
@@ -76,10 +77,7 @@ const DayGrid = ({
   const hours = [];
   for (let hour = range.start; hour <= range.end; hour += 1) hours.push(hour);
 
-  const nowMinutes = useMemo(() => {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes();
-  }, []);
+  const nowMinutes = useNowMinutes();
   const nowVisible =
     isToday && nowMinutes >= gridTop && nowMinutes <= range.end * 60;
 

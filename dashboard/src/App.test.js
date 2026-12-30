@@ -501,6 +501,17 @@ describe("App component", () => {
       expect(window.location.search).toBe("");
     });
 
+    test("the Habits tab can be hidden from Settings", async () => {
+      renderApp();
+      await waitFor(() => expect(screen.getByText("Test User")).toBeInTheDocument());
+      fireEvent.click(screen.getByText("Test User"));
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      fireEvent.click(screen.getByRole("switch", { name: "Show Habits tab" }));
+      expect(screen.queryByRole("button", { name: "Habits" })).toBeNull();
+      fireEvent.click(screen.getByRole("switch", { name: "Show Habits tab" }));
+      expect(screen.getByRole("button", { name: "Habits" })).toBeInTheDocument();
+    });
+
     test("navItems array is correctly structured", () => {
       const expectedNavItems = [
         { id: "work", label: "Work" },

@@ -53,7 +53,7 @@ describe("manifest", () => {
 
   test("shortcuts point at tabs the app knows", () => {
     manifest.shortcuts.forEach((shortcut) =>
-      expect(shortcut.url).toMatch(/^\/app\?tab=(plan|work|calendar)$/)
+      expect(shortcut.url).toMatch(/^\/app\?tab=(log|plan|work|calendar)$/)
     );
   });
 });
