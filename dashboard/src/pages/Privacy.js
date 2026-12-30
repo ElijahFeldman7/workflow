@@ -50,7 +50,7 @@ const Privacy = () => (
       your grades while you view the Grades tab. Disabling the tab, disconnecting,
       signing out, closing the page, or reloading clears your sign-in from that
       memory.
-      So they appear right away next time, Workflow saves your last course grades,
+      So they appear as soon as you sign in next time, Workflow saves your last course grades,
       assignment grades, and teacher comments in this browser’s local storage.
       Disconnecting, signing out, or hiding the Grades tab removes them; closing
       the page does not, so avoid signing in on a shared computer. Score edits
