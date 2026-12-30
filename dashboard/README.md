@@ -4,8 +4,12 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 
 ## StudentVUE browser companion
 
-Enable Grades under Settings > Tabs. The Grades tab can send legacy sign-in
-requests from the browser directly to FCPS. Open a course to view its
+Enable Grades under Settings > Tabs. FCPS single sign-on cannot be completed
+from a browser, so the Grades tab posts the student ID and password to
+`/api/grades` (`api/grades.js` on Vercel, `director/server.js` on Director), which signs in
+and reads StudentVUE. For local development, also run
+`npm --prefix ../director install && node ../director/server.js`
+(set `DEPLOY_POLL_SECONDS=0` so it does not reset your checkout). Open a course to view its
 assignments, edit points, or add a hypothetical assignment. Enable Grade graph
 under Settings > Tabs to see the estimated trend in each course. Grades
 refresh every five minutes while the tab is visible. It keeps
@@ -13,9 +17,8 @@ credentials in page memory until you disconnect, sign out, reload, or close
 the page. Firefox or another browser can save them in its password manager.
 
 Current-year StudentVUE course names are added to Classes for assignment
-capture. Course scores, assignment grades, and projections stay in memory.
-
-FCPS plans to remove legacy sign-in in December 2026.
+capture. Course scores and assignment grades from sign-in are saved in the browser's local
+storage until disconnect or sign-out; projections stay in memory.
 
 The optional Chrome and Edge companion reads the visible FCPS StudentVUE Grade
 Book overview. Sign in on FCPS's own site and open Grade Book. With
