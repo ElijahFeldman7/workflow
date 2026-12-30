@@ -40,27 +40,15 @@ export const Heatmap = ({ trackers, setsById, weeks = 26, label = "Last 6 months
   );
 };
 
-// "●●○○○○○ 2/3 this week · 🔥 6 wk"
+// "3 of 5 this week · 4 week streak" in plain text.
 export const StreakLine = ({ trackers, setsById, goal, compact = false }) => {
   if (!goal) return null;
   const s = weekStreak(daysWithEntries(trackers, setsById), goal);
   return (
-    <span className="inline-flex items-center gap-2 text-xs text-muted-foreground" aria-label={`${s.current} of ${goal} days this week, ${s.streak} week streak`}>
-      {!compact && (
-        <span className="inline-flex gap-0.5" aria-hidden="true">
-          {s.weekDays.map((day) => (
-            <span
-              key={day.key}
-              className={`h-1.5 w-1.5 rounded-full ${day.done ? "bg-primary" : day.future ? "bg-muted" : "bg-muted-foreground/30"}`}
-            />
-          ))}
-        </span>
-      )}
-      <span className={`tabular-nums ${s.metNow ? "text-primary font-medium" : ""}`}>
-        {s.current}/{goal}
-        {compact ? "" : " this week"}
-      </span>
-      {s.streak > 0 && <span className="tabular-nums text-foreground">🔥 {s.streak}</span>}
+    <span className={`text-xs tabular-nums ${s.metNow ? "text-primary" : "text-muted-foreground"}`}>
+      {s.current}/{goal}
+      {compact ? "" : " this week"}
+      {s.streak > 0 ? ` · ${s.streak} week streak` : ""}
     </span>
   );
 };
@@ -75,7 +63,7 @@ export const GroupSheet = ({ name, trackers, setsById, weekly, onWeekly, onClose
           <WeeklyPicker value={weekly} onChange={onWeekly} />
           {streak && (
             <p className="mt-2 text-sm text-foreground">
-              🔥 {streak.streak} week{streak.streak === 1 ? "" : "s"} · best {streak.best} · {streak.current}/{weekly} this week
+              {streak.current} of {weekly} this week · {streak.streak} week streak · best {streak.best}
             </p>
           )}
         </div>

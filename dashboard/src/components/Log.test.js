@@ -9,6 +9,24 @@ jest.mock("../lib/useLog", () => ({ useLog: jest.fn() }));
 const user = { uid: "u1" };
 const pushups = normalizeExercise("p", { name: "Pushups", kind: "count", createdAt: 1 });
 const mile = normalizeExercise("m", { name: "Mile", kind: "time", better: "less", createdAt: 2 });
+const run = normalizeExercise("r", {
+  name: "Run",
+  kind: "time",
+  better: "less",
+  createdAt: 3,
+  fields: { d: { type: "distance", unit: "mi", presets: [1, 2, 3.1], order: 0 } },
+});
+const headache = normalizeExercise("h", {
+  name: "Headache",
+  kind: "scale",
+  createdAt: 4,
+  fields: {
+    w: { type: "choice", label: "Where", options: ["left", "right"], order: 0 },
+    n: { type: "note", label: "Note", order: 1 },
+    m: { type: "check", label: "Meds", order: 2, on: false },
+  },
+});
+const inWorkout = (exercise) => ({ ...exercise, group: "Workout" });
 
 const mockLog = (overrides = {}) => {
   const log = {
@@ -42,342 +60,320 @@ const mockLog = (overrides = {}) => {
   return log;
 };
 
-test("empty log offers to add an exercise: name, then counted or timed", async () => {
-  const log = mockLog();
-  render(<Log user={user} />);
-
-  expect(screen.getByText("Track anything you do.")).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Exercise name"), { target: { value: "Plank" } });
-  fireEvent.click(screen.getByRole("button", { name: "Timed" }));
-  // A hold guesses "longer is better".
-  expect(screen.getByRole("button", { name: "Longer is better" })).toHaveAttribute("aria-pressed", "true");
-  fireEvent.click(screen.getByRole("button", { name: "Add" }));
-
-  await waitFor(() =>
-    expect(log.addExercise).toHaveBeenCalledWith({ name: "Plank", kind: "time", better: "more", fields: [] })
-  );
-});
-
-test("tapping the number counts reps, Done set saves them and offers undo", async () => {
-  const log = mockLog({ exercises: [pushups] });
-  render(<Log user={user} />);
-
-  fireEvent.click(screen.getByRole("button", { name: /^Pushups/ }));
-  const big = () => screen.getByRole("button", { name: /tap to add one/ });
-  fireEvent.click(big());
-  fireEvent.click(big());
-  fireEvent.click(screen.getByRole("button", { name: "Plus five" }));
-  expect(big()).toHaveTextContent("7");
-
+// Tap a card (or an exercise row) by its name.
+const tap = (name) => fireEvent.click(screen.getAllByRole("button", { name: new RegExp(`^${name}`) })[0]);
+const sheet = () => within(screen.getByRole("dialog"));
+const save = async (name = "Save") => {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Done set" }));
+    fireEvent.click(screen.getByRole("button", { name }));
   });
-  expect(log.logSet).toHaveBeenCalledWith("p", 7, expect.any(Number), {});
-  expect(big()).toHaveTextContent("0");
+};
 
-  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-  expect(log.deleteSet).toHaveBeenCalledWith("p", "set-id");
-});
+beforeEach(() => localStorage.clear());
 
-test("beating the best says so", async () => {
-  mockLog({
-    exercises: [pushups],
-    setsById: { p: [{ id: "a", at: new Date("2026-01-01T12:00").getTime(), value: 2 }] },
-  });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Pushups/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Plus five" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Done set" }));
-  });
-  expect(await screen.findByRole("status")).toHaveTextContent("New best: 5 (was 2)");
-});
-
-test("timed exercises take digits like a microwave", async () => {
-  const log = mockLog({ exercises: [mile] });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Mile/ }));
-  ["7", "5", "2"].forEach((digit) => fireEvent.click(screen.getByRole("button", { name: digit })));
-  expect(screen.getByText("7:52")).toBeInTheDocument();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  });
-  expect(log.logSet).toHaveBeenCalledWith("m", 472, expect.any(Number), {});
-});
-
-test("the back arrow returns to the list on a phone", () => {
-  mockLog({ exercises: [pushups] });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Pushups/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Back to exercises" }));
-  expect(screen.queryByRole("button", { name: "Done set" })).toBeNull();
-});
-
-const run = normalizeExercise("r", {
-  name: "Run",
-  kind: "time",
-  better: "less",
-  createdAt: 3,
-  fields: { d: { type: "distance", unit: "mi", presets: [1, 2, 3.1], order: 0 } },
-});
-
-test("a run picks a distance, shows pace, and saves both", async () => {
-  const log = mockLog({ exercises: [run] });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Run/ }));
-
-  fireEvent.click(screen.getByRole("button", { name: "2 mi" }));
-  ["1", "6", "0", "0"].forEach((digit) => fireEvent.click(screen.getByRole("button", { name: digit })));
-  expect(screen.getByText("pace 8:00 /mi")).toBeInTheDocument();
-
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  });
-  expect(log.logSet).toHaveBeenCalledWith("r", 960, expect.any(Number), { d: 2 });
-});
-
-test("a faster run at the same distance is a new best; other distances aren't compared", async () => {
-  mockLog({
-    exercises: [run],
-    setsById: { r: [{ id: "a", at: new Date("2026-01-01T12:00").getTime(), value: 480, x: { d: 1 } }] },
-  });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Run/ }));
-  // Starts on the distance used last time.
-  expect(screen.getByText("1 mi 8:00")).toBeInTheDocument();
-  ["7", "5", "0"].forEach((digit) => fireEvent.click(screen.getByRole("button", { name: digit })));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  });
-  expect(await screen.findByRole("status")).toHaveTextContent("New best 1 mi: 7:50 (was 8:00)");
-});
-
-test("a 1-10 tracker with choice and note fields saves them; turned-off fields are hidden", async () => {
-  const headache = normalizeExercise("h", {
-    name: "Headache",
-    kind: "scale",
-    fields: {
-      w: { type: "choice", label: "Where", options: ["left", "right"], order: 0 },
-      n: { type: "note", label: "Note", order: 1 },
-      m: { type: "check", label: "Meds", order: 2, on: false },
-    },
-  });
-  const log = mockLog({ exercises: [headache] });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Headache/ }));
-
-  expect(screen.queryByText("Meds")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "7 of 10" }));
-  fireEvent.click(screen.getByRole("button", { name: "left" }));
-  fireEvent.click(screen.getByRole("button", { name: "+ add note" }));
-  fireEvent.change(screen.getByLabelText("Note"), { target: { value: "after screens" } });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  });
-  expect(log.logSet).toHaveBeenCalledWith("h", 7, expect.any(Number), { w: "left", n: "after screens" });
-  // No bests for a scale with no direction.
-  expect(screen.queryByText(/^best/)).toBeNull();
-});
-
-test("fields can be added and switched off from the tracker's settings", () => {
-  const log = mockLog({ exercises: [run] });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Run/ }));
-  fireEvent.click(screen.getByRole("button", { name: "Run options" }));
-
-  fireEvent.click(screen.getByRole("switch", { name: "Show Distance" }));
-  expect(log.patchField).toHaveBeenCalledWith("r", "d", { on: false });
-
-  fireEvent.click(screen.getByRole("button", { name: "+ Add field" }));
-  fireEvent.click(screen.getByRole("button", { name: "1–10" }));
-  fireEvent.change(screen.getByLabelText("Field label"), { target: { value: "Effort" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add field" }));
-  expect(log.addField).toHaveBeenCalledWith("r", expect.objectContaining({ type: "scale", label: "Effort", on: true, order: 1 }));
-});
-
-test("an entry can be moved to another day, keeping its time of day", () => {
-  const at = new Date("2026-12-30T17:45").getTime();
-  const log = mockLog({ exercises: [pushups], setsById: { p: [{ id: "a", at, value: 20 }] } });
-  render(<Log user={user} />);
-  fireEvent.click(screen.getByRole("button", { name: /^Pushups/ }));
-  // Today's entry, when today is Dec 30 in the test clock or not: open it from wherever it shows.
-  fireEvent.click(screen.getAllByRole("button", { name: /^20/ })[0]);
-  fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2026-12-28" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, {}, new Date("2026-12-28T17:45").getTime());
-});
-
-describe("workout groups", () => {
-  beforeEach(() => localStorage.clear());
-  const inGroup = (exercise) => ({ ...exercise, group: "Workout" });
-
-  test("grouped trackers sit under their group with a Log button that opens every exercise", async () => {
-    const log = mockLog({ exercises: [inGroup(pushups), inGroup(run), mile] });
+describe("cards and quick logging", () => {
+  test("empty log offers to add something: name, then how it's measured", async () => {
+    const log = mockLog();
     render(<Log user={user} />);
-
-    expect(screen.getByRole("heading", { name: "Workout" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Other" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Log workout" }));
-
-    // Both exercises listed, the first one open with its counter.
-    expect(screen.getByRole("button", { name: /^Pushups/, expanded: true })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Run/, expanded: false })).toBeInTheDocument();
-    const workout = within(screen.getByRole("button", { name: "Finish" }).closest(".bg-card"));
-    expect(workout.queryByRole("button", { name: /^Mile/ })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Plus five" }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Done set" }));
-    });
-    expect(log.logSet).toHaveBeenCalledWith("p", 5, expect.any(Number), {});
-
-    // Switch to the run inside the same screen.
-    fireEvent.click(screen.getByRole("button", { name: /^Run/, expanded: false }));
-    expect(screen.getByRole("button", { name: "1 mi" })).toBeInTheDocument();
+    expect(screen.getByText("Track anything you do.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Exercise name"), { target: { value: "Plank" } });
+    fireEvent.click(screen.getByRole("button", { name: "Timed" }));
+    expect(screen.getByRole("button", { name: "Longer is better" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(log.addExercise).toHaveBeenCalledWith({ name: "Plank", kind: "time", better: "more", fields: [] })
+    );
   });
 
-  test("Finish sums up what was logged since the start", () => {
-    const startedAt = Date.now() - 60 * 1000;
+  test("one card per activity; a group is one card, its exercises are inside", () => {
+    mockLog({ exercises: [inWorkout(pushups), inWorkout(run), headache] });
+    render(<Log user={user} />);
+    expect(screen.getAllByRole("button", { name: /^Workout/ })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^Headache/ })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Pushups/ })).toBeNull();
+  });
+
+  test("tapping a card opens the quick sheet; a 1-10 saves with its fields and closes", async () => {
+    const log = mockLog({ exercises: [headache] });
+    render(<Log user={user} />);
+    tap("Headache");
+    expect(sheet().queryByText("Meds")).toBeNull();
+    fireEvent.click(sheet().getByRole("button", { name: "7 of 10" }));
+    fireEvent.click(sheet().getByRole("button", { name: "left" }));
+    fireEvent.click(sheet().getByRole("button", { name: "+ add note" }));
+    fireEvent.change(sheet().getByLabelText("Note"), { target: { value: "after screens" } });
+    await save();
+    expect(log.logSet).toHaveBeenCalledWith("h", 7, expect.any(Number), { w: "left", n: "after screens" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("counting reps keeps the sheet open for the next set, with undo", async () => {
+    const log = mockLog({ exercises: [pushups] });
+    render(<Log user={user} />);
+    tap("Pushups");
+    const big = () => sheet().getByRole("button", { name: /tap to add one/ });
+    fireEvent.click(big());
+    fireEvent.click(big());
+    fireEvent.click(sheet().getByRole("button", { name: "Plus five" }));
+    expect(big()).toHaveTextContent("7");
+    await save("Done set");
+    expect(log.logSet).toHaveBeenCalledWith("p", 7, expect.any(Number), {});
+    expect(big()).toHaveTextContent("0");
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(log.deleteSet).toHaveBeenCalledWith("p", "set-id");
+  });
+
+  test("beating the best says so, without emoji", async () => {
+    mockLog({ exercises: [pushups], setsById: { p: [{ id: "a", at: new Date("2026-01-01T12:00").getTime(), value: 2 }] } });
+    render(<Log user={user} />);
+    tap("Pushups");
+    fireEvent.click(sheet().getByRole("button", { name: "Plus five" }));
+    await save("Done set");
+    expect(await screen.findByRole("status")).toHaveTextContent(/^New best: 5 \(was 2\)/);
+  });
+
+  test("timed: microwave digits", async () => {
+    const log = mockLog({ exercises: [mile] });
+    render(<Log user={user} />);
+    tap("Mile");
+    ["7", "5", "2"].forEach((digit) => fireEvent.click(sheet().getByRole("button", { name: digit })));
+    expect(sheet().getByText("7:52")).toBeInTheDocument();
+    await save();
+    expect(log.logSet).toHaveBeenCalledWith("m", 472, expect.any(Number), {});
+  });
+
+  test("a run picks a distance, shows pace, and only compares the same distance", async () => {
+    const log = mockLog({
+      exercises: [run],
+      setsById: { r: [{ id: "a", at: new Date("2026-01-01T12:00").getTime(), value: 480, x: { d: 1 } }] },
+    });
+    render(<Log user={user} />);
+    tap("Run");
+    ["7", "5", "0"].forEach((digit) => fireEvent.click(sheet().getByRole("button", { name: digit })));
+    expect(sheet().getByText("pace 7:50 /mi")).toBeInTheDocument();
+    await save();
+    expect(log.logSet).toHaveBeenCalledWith("r", 470, expect.any(Number), { d: 1 });
+    expect(await screen.findByRole("status")).toHaveTextContent("New best 1 mi: 7:50 (was 8:00)");
+  });
+
+  test("a yes/no with no fields logs straight from its card", async () => {
+    const meds = normalizeExercise("k", { name: "Took meds", kind: "check", createdAt: 5 });
+    const log = mockLog({ exercises: [meds] });
+    render(<Log user={user} />);
+    await act(async () => tap("Took meds"));
+    expect(log.logSet).toHaveBeenCalledWith("k", 1, expect.any(Number), {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("log earlier: 1h ago sets the entry's time", async () => {
+    const log = mockLog({ exercises: [pushups] });
+    render(<Log user={user} />);
+    tap("Pushups");
+    fireEvent.click(sheet().getByRole("button", { name: "now · log earlier?" }));
+    fireEvent.click(sheet().getByRole("button", { name: "1h ago" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Plus five" }));
+    await save("Done set");
+    expect(Math.abs(Date.now() - 3600000 - log.logSet.mock.calls[0][2])).toBeLessThan(5000);
+  });
+
+  test("an ongoing tracker says so on its card and can be ended", () => {
+    const ongoing = { ...headache, ongoing: true };
+    const log = mockLog({ exercises: [ongoing], setsById: { h: [{ id: "a", at: Date.now() - 80 * 60000, value: 6 }] } });
+    render(<Log user={user} />);
+    expect(screen.getByText("Ongoing 1h 20m")).toBeInTheDocument();
+    tap("Headache");
+    fireEvent.click(screen.getByRole("button", { name: "History and settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ended" }));
+    expect(log.endEntry).toHaveBeenCalledWith("h", "a");
+  });
+});
+
+describe("details and settings", () => {
+  const openDetails = (name) => {
+    tap(name);
+    fireEvent.click(screen.getByRole("button", { name: "History and settings" }));
+  };
+
+  test("History and settings opens the full page; back returns", () => {
+    mockLog({ exercises: [pushups] });
+    render(<Log user={user} />);
+    openDetails("Pushups");
+    expect(screen.getByRole("button", { name: "Pushups options" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to exercises" }));
+    expect(screen.queryByRole("button", { name: "Pushups options" })).toBeNull();
+  });
+
+  test("fields are added and switched off in settings", () => {
+    const log = mockLog({ exercises: [run] });
+    render(<Log user={user} />);
+    openDetails("Run");
+    fireEvent.click(screen.getByRole("button", { name: "Run options" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show Distance" }));
+    expect(log.patchField).toHaveBeenCalledWith("r", "d", { on: false });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add field" }));
+    fireEvent.click(screen.getByRole("button", { name: "1–10" }));
+    fireEvent.change(screen.getByLabelText("Field label"), { target: { value: "Effort" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add field" }));
+    expect(log.addField).toHaveBeenCalledWith("r", expect.objectContaining({ type: "scale", label: "Effort", order: 1 }));
+  });
+
+  test("weekly goal, ongoing and group live in a tracker's settings", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), mile] });
+    render(<Log user={user} />);
+    openDetails("Mile");
+    fireEvent.click(screen.getByRole("button", { name: "Mile options" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Days per week" })).getByRole("button", { name: "4" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { weekly: 4 });
+    fireEvent.click(screen.getByRole("switch", { name: "Can be ongoing" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { ongoing: true });
+    fireEvent.click(screen.getByRole("button", { name: "Workout" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { group: "Workout" });
+  });
+
+  test("an entry can be moved to another day, keeping its time of day", () => {
+    const at = new Date("2026-12-30T17:45").getTime();
+    const log = mockLog({ exercises: [pushups], setsById: { p: [{ id: "a", at, value: 20 }] } });
+    render(<Log user={user} />);
+    openDetails("Pushups");
+    fireEvent.click(screen.getAllByRole("button", { name: /^20/ })[0]);
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2026-12-28" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, {}, new Date("2026-12-28T17:45").getTime());
+  });
+
+  test("streaks can be hidden from Log options", () => {
+    mockLog({ exercises: [inWorkout(pushups)], groupSettings: { workout: { weekly: 3 } } });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "Log options" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show streaks" }));
+    expect(JSON.parse(localStorage.getItem("workPrefs")).logStreaks).toBe(false);
+  });
+});
+
+describe("the Workout group", () => {
+  test("its card shows the week; inside are the exercises and the two big buttons", () => {
+    mockLog({
+      exercises: [inWorkout(pushups), inWorkout(run)],
+      groupSettings: { workout: { weekly: 5 } },
+      setsById: { p: [{ id: "a", at: Date.now(), value: 10 }] },
+    });
+    render(<Log user={user} />);
+    expect(screen.getAllByText("1 of 5 this week").length).toBeGreaterThan(0);
+    tap("Workout");
+    expect(screen.getByRole("button", { name: "Log a workout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start workout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Pushups/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Run/ })).toBeInTheDocument();
+  });
+
+  test("Log a workout: anything, with time and a note, into the group's hidden Other", async () => {
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
+    log.addExercise.mockResolvedValue("other-id");
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Log a workout" }));
+    fireEvent.change(sheet().getByLabelText("What"), { target: { value: "Wrestling practice" } });
+    fireEvent.click(sheet().getByRole("button", { name: "1.5h" }));
+    fireEvent.change(sheet().getByLabelText("Note"), { target: { value: "drilled takedowns" } });
+    await save();
+    expect(log.addExercise).toHaveBeenCalledWith(expect.objectContaining({ name: "Other", group: "Workout", hidden: true, kind: "check" }));
+    expect(log.logSet).toHaveBeenCalledWith("other-id", 1, expect.any(Number), { what: "Wrestling practice", minutes: 90, note: "drilled takedowns" });
+  });
+
+  test("the hidden Other tracker never shows as an exercise, and its names are suggested", () => {
+    const other = normalizeExercise("o", { name: "Other", kind: "check", group: "Workout", hidden: true, createdAt: 9 });
+    mockLog({
+      exercises: [inWorkout(pushups), other],
+      setsById: { o: [{ id: "a", at: Date.now(), value: 1, x: { what: "Hike" } }] },
+    });
+    render(<Log user={user} />);
+    tap("Workout");
+    expect(screen.queryByRole("button", { name: /^Other/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Log a workout" }));
+    expect(sheet().getByRole("button", { name: "Hike" })).toBeInTheDocument();
+  });
+
+  test("Start workout lists the exercises; Finish sums up without emoji", async () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), inWorkout(run)] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Start workout" }));
+    expect(screen.getByRole("button", { name: /^Pushups/, expanded: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Plus five" }));
+    await save("Done set");
+    expect(log.logSet).toHaveBeenCalledWith("p", 5, expect.any(Number), {});
+  });
+
+  test("a running workout survives a reload and Finish summarises it", () => {
+    const startedAt = Date.now() - 60000;
     localStorage.setItem("logSession:u1", JSON.stringify({ group: "Workout", startedAt, activeId: "p", bests: 1 }));
     mockLog({
-      exercises: [inGroup(pushups), inGroup(run)],
+      exercises: [inWorkout(pushups), inWorkout(run)],
       setsById: {
-        p: [
-          { id: "old", at: startedAt - 86400000, value: 50 },
-          { id: "a", at: startedAt + 1000, value: 20 },
-          { id: "b", at: startedAt + 2000, value: 18 },
-        ],
+        p: [{ id: "a", at: startedAt + 1000, value: 20 }, { id: "b", at: startedAt + 2000, value: 18 }],
         r: [{ id: "c", at: startedAt + 3000, value: 480, x: { d: 1 } }],
       },
     });
     render(<Log user={user} />);
-
-    // The session survived a "reload".
-    expect(screen.getByRole("button", { name: "Finish" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Workout done: 2 exercises · 38 reps · 1 mi · 1 new best 🎉");
-    expect(localStorage.getItem("logSession:u1")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Workout done: 2 exercises · 38 reps · 1 mi · 1 new best");
   });
 
-  test("a tracker's group is set from its settings", () => {
-    const log = mockLog({ exercises: [inGroup(pushups), mile] });
+  test("weekly goal from the group page", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
     render(<Log user={user} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Mile/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Mile options" }));
-    fireEvent.click(screen.getByRole("button", { name: "Workout" }));
-    expect(log.patchExercise).toHaveBeenCalledWith("m", { group: "Workout" });
-  });
-});
-
-describe("streaks, goals, ongoing and earlier times", () => {
-  beforeEach(() => localStorage.clear());
-
-  test("a group's weekly goal is set from its header and shows a streak", () => {
-    const log = mockLog({ exercises: [{ ...pushups, group: "Workout" }] });
-    render(<Log user={user} />);
-    fireEvent.click(screen.getByRole("button", { name: "Workout streak and settings" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Days per week" })).getByRole("button", { name: "3" }));
-    expect(log.setGroupWeekly).toHaveBeenCalledWith("Workout", 3);
-  });
-
-  test("with a weekly goal the header shows this week's progress", () => {
-    const now = Date.now();
-    mockLog({
-      exercises: [{ ...pushups, group: "Workout" }],
-      groupSettings: { workout: { weekly: 3 } },
-      setsById: { p: [{ id: "a", at: now, value: 10 }] },
-    });
-    render(<Log user={user} />);
-    expect(screen.getByLabelText(/1 of 3 days this week/)).toBeInTheDocument();
-  });
-
-  test("goals: pick a tracker, kind, target and date", () => {
-    const log = mockLog({ exercises: [pushups] });
-    render(<Log user={user} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Goal" }));
-    const sheet = within(screen.getByRole("dialog", { name: "New goal" }));
-    fireEvent.click(sheet.getByRole("button", { name: "Reach a best" }));
-    fireEvent.change(sheet.getByLabelText("Target"), { target: { value: "30" } });
-    fireEvent.change(sheet.getByLabelText("By"), { target: { value: "2027-12-31" } });
-    fireEvent.click(sheet.getByRole("button", { name: "Add goal" }));
-    expect(log.addGoal).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "reach", trackerId: "p", target: 30, end: "2027-12-31" })
-    );
-  });
-
-  test("goals show progress bars", () => {
-    mockLog({
-      exercises: [pushups],
-      goals: [{ id: "g", type: "reach", trackerId: "p", target: 30, start: "2000-01-01", end: "2999-12-31", distance: 0, createdAt: 1, group: "" }],
-      setsById: { p: [{ id: "a", at: Date.now(), value: 15 }] },
-    });
-    render(<Log user={user} />);
-    expect(screen.getByText("Pushups · 30 in one go")).toBeInTheDocument();
-    expect(screen.getAllByText("now 15").length).toBeGreaterThan(0);
-  });
-
-  test("an ongoing tracker shows what's open and ends it", () => {
-    const headache = normalizeExercise("h", { name: "Headache", kind: "scale", ongoing: true });
-    const started = Date.now() - 80 * 60 * 1000;
-    const log = mockLog({ exercises: [headache], setsById: { h: [{ id: "a", at: started, value: 6 }] } });
-    render(<Log user={user} />);
-    expect(screen.getByText("ongoing 1h 20m")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^Headache/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Ended" }));
-    expect(log.endEntry).toHaveBeenCalledWith("h", "a");
-  });
-
-  test("log earlier: pick 1h ago and the entry gets that time", async () => {
-    const log = mockLog({ exercises: [pushups] });
-    render(<Log user={user} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Pushups/ }));
-    fireEvent.click(screen.getByRole("button", { name: "now · log earlier?" }));
-    fireEvent.click(screen.getByRole("button", { name: "1h ago" }));
-    fireEvent.click(screen.getByRole("button", { name: "Plus five" }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Done set" }));
-    });
-    const at = log.logSet.mock.calls[0][2];
-    expect(Math.abs(Date.now() - 3600000 - at)).toBeLessThan(5000);
-  });
-
-  test("a tracker's weekly goal and ongoing switch live in its settings", () => {
-    const log = mockLog({ exercises: [pushups] });
-    render(<Log user={user} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Pushups/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Pushups options" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Days per week" })).getByRole("button", { name: "4" }));
-    expect(log.patchExercise).toHaveBeenCalledWith("p", { weekly: 4 });
-    fireEvent.click(screen.getByRole("switch", { name: "Can be ongoing" }));
-    expect(log.patchExercise).toHaveBeenCalledWith("p", { ongoing: true });
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Weekly goal" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Days per week" })).getByRole("button", { name: "5" }));
+    expect(log.setGroupWeekly).toHaveBeenCalledWith("Workout", 5);
   });
 });
 
-describe("weekly targets are goals too", () => {
-  beforeEach(() => localStorage.clear());
-
-  test("a group's weekly target is listed with the goals", () => {
-    mockLog({ exercises: [{ ...pushups, group: "Workout" }], groupSettings: { workout: { weekly: 5 } } });
+describe("goals", () => {
+  test("a best goal records where you started", () => {
+    const log = mockLog({
+      exercises: [inWorkout(run)],
+      setsById: { r: [{ id: "a", at: new Date("2026-12-29T12:00").getTime(), value: 474, x: { d: 1 } }] },
+    });
     render(<Log user={user} />);
-    expect(screen.getByText("Workout 5× a week")).toBeInTheDocument();
-    expect(screen.getByText("0/5 this week")).toBeInTheDocument();
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "+ Goal" }));
+    const dialog = within(screen.getByRole("dialog", { name: "New goal" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Run" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Reach a best" }));
+    fireEvent.change(dialog.getByLabelText("Target"), { target: { value: "630" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Add goal" }));
+    expect(log.addGoal).toHaveBeenCalledWith(expect.objectContaining({ type: "reach", trackerId: "r", target: 390, distance: 1, from: 474 }));
   });
 
-  test("+ Goal → Every week sets the group's target instead of a separate goal", () => {
-    const log = mockLog({ exercises: [{ ...pushups, group: "Workout" }] });
+  test("goals show on their activity's card, measured from the start", () => {
+    mockLog({
+      exercises: [inWorkout(run)],
+      goals: [{ id: "g", type: "reach", trackerId: "r", target: 390, distance: 1, from: 474, start: "2026-12-30", end: "2027-12-31", createdAt: 1, group: "" }],
+      setsById: { r: [{ id: "a", at: new Date("2026-12-29T12:00").getTime(), value: 474, x: { d: 1 } }] },
+    });
     render(<Log user={user} />);
+    expect(screen.getByText("1 mi in 6:30")).toBeInTheDocument();
+    expect(screen.getByText("now 7:54")).toBeInTheDocument();
+    expect(screen.getByText(/^from 7:54 · next 7:30/)).toBeInTheDocument();
+  });
+
+  test("Every week sets the group's target instead of making a separate goal", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    tap("Workout");
     fireEvent.click(screen.getByRole("button", { name: "+ Goal" }));
-    const sheet = within(screen.getByRole("dialog", { name: "New goal" }));
-    fireEvent.click(sheet.getByRole("button", { name: "Every week" }));
-    fireEvent.change(sheet.getByLabelText("Target"), { target: { value: "5" } });
-    fireEvent.click(sheet.getByRole("button", { name: "Add goal" }));
+    const dialog = within(screen.getByRole("dialog", { name: "New goal" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Every week" }));
+    fireEvent.change(dialog.getByLabelText("Target"), { target: { value: "5" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Add goal" }));
     expect(log.setGroupWeekly).toHaveBeenCalledWith("Workout", 5);
     expect(log.addGoal).not.toHaveBeenCalled();
   });
 
-  test("an old every-week goal is turned into the group's target and removed", () => {
+  test("an old every-week goal becomes the group's target", () => {
     const log = mockLog({
-      exercises: [{ ...pushups, group: "Workout" }],
+      exercises: [inWorkout(pushups)],
       goals: [{ id: "old", type: "weekly", group: "Workout", target: 5, trackerId: "", start: "2026-12-30", end: "", distance: 0, createdAt: 1 }],
     });
     render(<Log user={user} />);

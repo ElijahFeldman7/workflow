@@ -81,13 +81,16 @@ export function useLog(user) {
   );
 
   const addExercise = useCallback(
-    async ({ name, kind, better, fields = [] }) => {
+    async ({ name, kind, better, fields = [], group = "", hidden = false }) => {
       const node = push(ref(database, `users/${uid}/exercises`));
       const fieldMap = {};
-      fields.forEach((field, order) => {
-        fieldMap[push(ref(database, `users/${uid}/exercises/${node.key}/fields`)).key] = { ...field, order };
+      fields.forEach(({ id, ...field }, order) => {
+        fieldMap[id || push(ref(database, `users/${uid}/exercises/${node.key}/fields`)).key] = { ...field, order };
       });
-      await run(set(node, { name: name.trim(), kind, better, createdAt: Date.now(), fields: fieldMap }));
+      const record = { name: name.trim(), kind, better, createdAt: Date.now(), fields: fieldMap };
+      if (group) record.group = group;
+      if (hidden) record.hidden = true;
+      await run(set(node, record));
       return node.key;
     },
     [uid, run]
