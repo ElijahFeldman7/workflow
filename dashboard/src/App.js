@@ -20,7 +20,7 @@ import HabitTracker from "./components/HabitTracker";
 import QuickLinks from "./components/QuickLinks";
 import UserSettings from "./components/UserSettings";
 import { useWorkPrefs } from "./lib/workPrefs";
-import { rememberGradeConnection, shouldReconnectGrades } from "./lib/useLegacyGrades";
+import { rememberGradeConnection } from "./lib/useLegacyGrades";
 import { tabFromUrl } from "./lib/pwa";
 
 export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, showLog, hideHabits }) => [
@@ -49,9 +49,8 @@ const Dashboard = ({ user }) => {
   const [preferences] = useWorkPrefs();
   const [selectedTab, setActiveTab] = useState(() => {
     const ids = buildNavItems(user, "", preferences).map((item) => item.id);
-    const linked = tabFromUrl(ids);
-    if (linked) return linked;
-    return preferences.showGrades && shouldReconnectGrades(user.uid) ? "grades" : "work";
+    const startTab = ids.includes(preferences.startTab) ? preferences.startTab : "work";
+    return tabFromUrl(ids) || startTab;
   });
   // A home-screen shortcut like ?tab=plan is used once, then dropped from the URL.
   useEffect(() => {

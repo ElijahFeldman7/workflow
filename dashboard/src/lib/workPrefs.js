@@ -15,6 +15,10 @@ export const DEFAULT_PREFS = {
   neuralCapture: false,
   calendarView: "month",
   plannerView: "day",
+  // Tabs chosen for the phone bar, left to right. Empty means the default.
+  tabOrder: [],
+  // Tab the app opens on.
+  startTab: "work",
 };
 
 const CALENDAR_VIEWS = ["month", "week"];
@@ -41,6 +45,10 @@ export function readPrefs() {
       plannerView: PLANNER_VIEWS.includes(saved.plannerView)
         ? saved.plannerView
         : DEFAULT_PREFS.plannerView,
+      tabOrder: Array.isArray(saved.tabOrder)
+        ? saved.tabOrder.filter((id) => typeof id === "string")
+        : [],
+      startTab: typeof saved.startTab === "string" ? saved.startTab : DEFAULT_PREFS.startTab,
     };
   } catch (e) {
     return { ...DEFAULT_PREFS };
@@ -63,7 +71,7 @@ export function useWorkPrefs() {
   const setPref = useCallback((key, value) => {
     const next = {
       ...readPrefs(),
-      [key]: CHOICES[key] ? value : !!value,
+      [key]: typeof DEFAULT_PREFS[key] === "boolean" ? !!value : value,
     };
     localStorage.setItem(KEY, JSON.stringify(next));
     setPrefs(next);

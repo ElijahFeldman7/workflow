@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useDarkMode } from "../context/DarkModeContext";
 import { PALETTES, usePalette } from "../lib/theme";
 import { useWorkPrefs } from "../lib/workPrefs";
+import { openTabEditor } from "./BottomNav";
 import SpaceManager from "./SpaceManager";
 import GoogleCalendarSync from "./GoogleCalendarSync";
 
@@ -54,6 +55,18 @@ const UserSettings = ({ user }) => {
     setBreakDuration(duration);
     localStorage.setItem("breakDuration", duration.toString());
   };
+
+  const startTabs = [
+    ["work", "Work"],
+    ["plan", "Plan"],
+    workPrefs.showLog && ["log", "Log"],
+    ["notes", "Knowledge"],
+    ["calendar", "Calendar"],
+    workPrefs.showGrades && ["grades", "Grades"],
+    ["focus", "Focus"],
+    !workPrefs.hideHabits && ["habits", "Habits"],
+    ["links", "Links"],
+  ].filter(Boolean);
 
   const fallbackAvatar =
     typeof user?.displayName === "string"
@@ -241,6 +254,35 @@ const UserSettings = ({ user }) => {
         <h3 className="text-lg font-semibold text-foreground mb-4 pb-2 border-b border-border">
           Tabs
         </h3>
+        <label className="flex items-center justify-between py-3">
+          <span className="pr-4">
+            <span className="block text-sm font-medium text-foreground">Startup tab</span>
+            <span className="block text-sm text-muted-foreground">Opens when you load or reload the app</span>
+          </span>
+          <select
+            aria-label="Startup tab"
+            value={startTabs.some(([id]) => id === workPrefs.startTab) ? workPrefs.startTab : "work"}
+            onChange={(e) => setWorkPref("startTab", e.target.value)}
+            className="rounded-md border border-border bg-background text-foreground px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          >
+            {startTabs.map(([id, label]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <div className="lg:hidden flex items-center justify-between py-3">
+          <div className="pr-4">
+            <p className="text-sm font-medium text-foreground">Bottom bar order</p>
+            <p className="text-sm text-muted-foreground">Or press and hold the bar</p>
+          </div>
+          <button
+            onClick={openTabEditor}
+            aria-label="Edit bottom bar"
+            className="px-3 py-1.5 rounded-md border border-border text-sm text-foreground active:bg-muted"
+          >
+            Edit
+          </button>
+        </div>
         <div className="flex items-center justify-between py-3">
           <div>
             <p className="text-sm font-medium text-foreground">Log</p>

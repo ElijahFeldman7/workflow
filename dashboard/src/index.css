@@ -367,3 +367,20 @@ html {
     overflow-x: clip;
   }
 }
+
+/* Bottom bar editing */
+@keyframes tab-jiggle {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+
+@keyframes tab-tray {
+  from { opacity: 0; transform: translateY(1.5rem) scale(0.96); }
+}
+
+.tab-jiggle { animation: tab-jiggle 0.28s ease-in-out infinite; }
+.tab-tray { animation: tab-tray 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-jiggle, .tab-tray { animation: none; }
+}

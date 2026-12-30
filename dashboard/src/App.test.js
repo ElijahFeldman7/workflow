@@ -308,8 +308,8 @@ describe("App component", () => {
       expect(screen.queryByRole("button", { name: "Grades" })).not.toBeInTheDocument();
     });
 
-    test("reopens Grades and reconnects only with browser-filled credentials after reload", async () => {
-      localStorage.setItem("workPrefs", JSON.stringify({ showGrades: true }));
+    test("starting on Grades reconnects only with browser-filled credentials after reload", async () => {
+      localStorage.setItem("workPrefs", JSON.stringify({ showGrades: true, startTab: "grades" }));
       rememberGradeConnection(mockUser.uid, true);
       const fetch = global.fetch;
       global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ status: "legacy-sign-in-failed" }) });
@@ -524,6 +524,22 @@ describe("App component", () => {
       );
       expect(screen.getByTestId("planner")).toBeInTheDocument();
       expect(window.location.search).toBe("");
+    });
+
+    test("reloads onto Work even with a remembered Grades connection", async () => {
+      localStorage.setItem("workPrefs", JSON.stringify({ showGrades: true }));
+      rememberGradeConnection(mockUser.uid, true);
+      renderApp();
+      await waitFor(() => expect(screen.getByTestId("work-tracker")).toBeInTheDocument());
+      rememberGradeConnection(mockUser.uid, false);
+      localStorage.removeItem("workPrefs");
+    });
+
+    test("opens on the startup tab picked in Settings", async () => {
+      localStorage.setItem("workPrefs", JSON.stringify({ startTab: "plan" }));
+      renderApp();
+      await waitFor(() => expect(screen.getByTestId("planner")).toBeInTheDocument());
+      localStorage.removeItem("workPrefs");
     });
 
     test("the Habits tab can be hidden from Settings", async () => {

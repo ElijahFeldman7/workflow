@@ -1,11 +1,17 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import BottomSheet from "./BottomSheet";
+import { useWorkPrefs } from "../lib/workPrefs";
 
 // Phone-only tab bar. The first few tabs sit at the bottom within thumb
 // reach; everything else, plus settings and sign out, is under "More".
+// Holding the bar (or Settings > Edit bottom bar) lets you drag to rearrange.
 
-const PRIMARY_ORDER = ["plan", "work", "log", "calendar", "grades", "focus"];
+const PRIMARY_ORDER = ["work", "plan", "log", "calendar", "grades", "focus"];
 export const PRIMARY_COUNT = 4;
+const HOLD_MS = 450;
+const EDIT_EVENT = "edittabbar";
+
+export const openTabEditor = () => window.dispatchEvent(new Event(EDIT_EVENT));
 
 const ICON_PATHS = {
   plan: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4",
@@ -27,22 +33,139 @@ const TabIcon = ({ id, className = "w-6 h-6" }) => (
   </svg>
 );
 
-// Primary tabs in a fixed priority order, topped up from the rest.
-export function splitTabs(navItems, count = PRIMARY_COUNT) {
+// The chosen tabs first, then the default priority, topped up from the rest.
+export function splitTabs(navItems, order = [], count = PRIMARY_COUNT) {
   const byId = new Map(navItems.map((item) => [item.id, item]));
-  const primary = PRIMARY_ORDER.map((id) => byId.get(id)).filter(Boolean);
-  for (const item of navItems) {
-    if (primary.length >= count) break;
-    if (!primary.includes(item)) primary.push(item);
-  }
-  const shown = primary.slice(0, count);
-  return { primary: shown, rest: navItems.filter((item) => !shown.includes(item)) };
+  const ids = new Set([...order, ...PRIMARY_ORDER, ...byId.keys()]);
+  const primary = [...ids].map((id) => byId.get(id)).filter(Boolean).slice(0, count);
+  return { primary, rest: navItems.filter((item) => !primary.includes(item)) };
 }
+
+// Two bar tabs trade places; a tab from outside takes over the bar slot.
+export function swapTabs(barIds, a, b) {
+  if (a === b || (!barIds.includes(a) && !barIds.includes(b))) return barIds;
+  return barIds.map((id) => (id === a ? b : id === b ? a : id));
+}
+
+const slotAt = (x, y) =>
+  document.elementFromPoint?.(x, y)?.closest("[data-slot-id]")?.getAttribute("data-slot-id") || null;
 
 const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOut }) => {
   const [moreOpen, setMoreOpen] = useState(false);
-  const { primary, rest } = splitTabs(navItems);
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState(null);
+  const [drag, setDrag] = useState(null); // { id, x, y, over }
+  const [prefs, setPref] = useWorkPrefs();
+  const { primary, rest } = splitTabs(navItems, prefs.tabOrder);
   const moreActive = activeTab === "settings" || rest.some((item) => item.id === activeTab);
+
+  const endPress = useRef(null);
+  const skipClick = useRef(false);
+  const swapRef = useRef(null);
+  swapRef.current = (a, b) => {
+    const barIds = primary.map((item) => item.id);
+    const next = swapTabs(barIds, a, b);
+    if (next !== barIds) setPref("tabOrder", next);
+  };
+
+  const startEditing = () => {
+    setMoreOpen(false);
+    setPicked(null);
+    setEditing(true);
+  };
+
+  const stopEditing = () => {
+    endPress.current?.();
+    skipClick.current = false;
+    setEditing(false);
+    setPicked(null);
+  };
+
+  useEffect(() => {
+    window.addEventListener(EDIT_EVENT, startEditing);
+    return () => {
+      window.removeEventListener(EDIT_EVENT, startEditing);
+      endPress.current?.();
+    };
+  }, []);
+
+  // The More sheet handles its own Escape and scroll lock.
+  useEffect(() => {
+    if (!editing) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") stopEditing();
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [editing]);
+
+  // Hold to start editing, and keep the same finger down to drag. Once
+  // editing, any movement drags straight away.
+  const press = (id, event) => {
+    if (event.button > 0 || endPress.current) return;
+    skipClick.current = false;
+    const { pointerId, clientX: startX, clientY: startY } = event;
+    let x = startX;
+    let y = startY;
+    let dragging = false;
+    let timer = null;
+
+    const lift = () => {
+      dragging = true;
+      skipClick.current = true;
+      setPicked(null);
+      setDrag({ id, x, y, over: null });
+    };
+
+    const move = (e) => {
+      if (e.pointerId !== pointerId) return;
+      x = e.clientX;
+      y = e.clientY;
+      if (dragging) {
+        setDrag({ id, x, y, over: slotAt(x, y) });
+      } else if (Math.hypot(x - startX, y - startY) > 8) {
+        if (editing) lift();
+        else end();
+      }
+    };
+
+    const end = () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      endPress.current = null;
+      setDrag(null);
+    };
+
+    const up = (e) => {
+      if (e.pointerId !== pointerId) return;
+      const target = dragging ? slotAt(e.clientX, e.clientY) : null;
+      end();
+      if (target) swapRef.current(id, target);
+    };
+
+    const cancel = (e) => {
+      if (e.pointerId === pointerId) end();
+    };
+
+    if (!editing) {
+      timer = setTimeout(() => {
+        navigator.vibrate?.(10);
+        startEditing();
+        lift();
+      }, HOLD_MS);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    endPress.current = end;
+  };
 
   const pick = (id) => {
     setActiveTab(id);
@@ -50,10 +173,51 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
     window.scrollTo?.({ top: 0 });
   };
 
+  // While editing, tapping one tab and then another swaps them.
+  const tap = (id) => {
+    if (skipClick.current) {
+      skipClick.current = false;
+    } else if (!editing) {
+      pick(id);
+    } else if (picked === null || picked === id) {
+      setPicked(picked === id ? null : id);
+    } else {
+      swapRef.current(picked, id);
+      setPicked(null);
+    }
+  };
+
+  const slotProps = (id) => ({
+    "data-slot-id": id,
+    onClick: () => tap(id),
+    onPointerDown: (event) => press(id, event),
+    onContextMenu: (event) => event.preventDefault(),
+    "aria-pressed": editing ? picked === id : undefined,
+  });
+
+  const slotState = (id) => {
+    if (drag?.id === id) return "opacity-30";
+    if (picked === id || drag?.over === id) return "bg-primary/15 text-primary scale-105";
+    return "";
+  };
+
+  // Icons wobble while editing, like the iOS home screen.
+  const face = (item, index) => (
+    <span
+      className={`flex flex-col items-center gap-0.5 max-w-full pointer-events-none ${editing ? "tab-jiggle" : ""}`}
+      style={editing ? { animationDelay: `${index * -70}ms` } : undefined}
+    >
+      <TabIcon id={item.id} />
+      <span className="truncate max-w-full">{item.label}</span>
+    </span>
+  );
+
   const tabClass = (on) =>
-    `flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[3.25rem] text-[11px] font-medium transition-colors ${
+    `flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[3.25rem] text-[11px] font-medium transition-[color,background-color,transform,opacity] ${
       on ? "text-primary" : "text-muted-foreground active:text-foreground"
     }`;
+
+  const dragged = drag && navItems.find((item) => item.id === drag.id);
 
   return (
     <>
@@ -109,27 +273,75 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
         </BottomSheet>
       )}
 
+      {editing && (
+        <div className="lg:hidden fixed inset-0 z-40 flex items-end bg-black/40 backdrop-blur-sm" onClick={stopEditing}>
+          <div
+            role="dialog"
+            aria-label="Edit tabs"
+            className="tab-tray w-full px-3 pb-[calc(4.25rem+env(safe-area-inset-bottom))] select-none"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="rounded-2xl bg-card text-foreground shadow-lg p-3">
+              <div className="flex items-center justify-between px-1">
+                <button onClick={() => setPref("tabOrder", [])} className="py-1 text-sm text-muted-foreground">
+                  Reset
+                </button>
+                <h2 className="text-sm font-semibold">Edit tabs</h2>
+                <button onClick={stopEditing} className="py-1 text-sm font-semibold text-primary">
+                  Done
+                </button>
+              </div>
+              <p className="mt-1 mb-2 text-center text-xs text-muted-foreground">
+                Drag a tab onto another to swap them, or tap one and then the other.
+              </p>
+              <div className="grid grid-cols-4 gap-1">
+                {rest.map((item, index) => (
+                  <button
+                    key={item.id}
+                    {...slotProps(item.id)}
+                    className={`touch-none [-webkit-touch-callout:none] flex min-w-0 flex-col items-center rounded-xl py-3 text-[11px] font-medium transition ${slotState(item.id)}`}
+                  >
+                    {face(item, index + 1)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {dragged && (
+        <div
+          aria-hidden="true"
+          className="lg:hidden pointer-events-none fixed z-[60] flex w-20 -translate-x-1/2 -translate-y-3/4 scale-110 flex-col items-center gap-0.5 rounded-2xl bg-card py-2 text-[11px] font-medium text-primary shadow-2xl ring-1 ring-border"
+          style={{ left: drag.x, top: drag.y }}
+        >
+          <TabIcon id={dragged.id} />
+          <span className="truncate max-w-full">{dragged.label}</span>
+        </div>
+      )}
+
       <nav
         aria-label="Tabs"
-        className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-card/95 backdrop-blur border-t border-border pb-[env(safe-area-inset-bottom)]"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-card/95 backdrop-blur border-t border-border pb-[env(safe-area-inset-bottom)] select-none [-webkit-touch-callout:none]"
       >
         <div className="flex px-1">
-          {primary.map((item) => (
+          {primary.map((item, index) => (
             <button
               key={item.id}
-              onClick={() => pick(item.id)}
+              {...slotProps(item.id)}
               aria-current={activeTab === item.id ? "page" : undefined}
-              className={tabClass(activeTab === item.id)}
+              className={`touch-none rounded-xl ${tabClass(!editing && activeTab === item.id)} ${slotState(item.id)}`}
             >
-              <TabIcon id={item.id} />
-              <span className="truncate max-w-full">{item.label}</span>
+              {face(item, index)}
             </button>
           ))}
           <button
             onClick={() => setMoreOpen((open) => !open)}
             aria-expanded={moreOpen}
             aria-label={moreOpen ? "Close more" : "More"}
-            className={tabClass(moreOpen || moreActive)}
+            disabled={editing}
+            className={`${tabClass(!editing && (moreOpen || moreActive))} disabled:opacity-40`}
           >
             <TabIcon id="more" />
             <span>More</span>
