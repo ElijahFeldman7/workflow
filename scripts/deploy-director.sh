@@ -29,6 +29,7 @@ trap 'rm -rf "$STAGE"' EXIT
 
 cp -a "$ROOT/dashboard/build" "$STAGE/build"
 cp "$ROOT/director/server.js" "$ROOT/director/package.json" "$ROOT/director/run.sh" "$STAGE/"
+cp "$ROOT/dashboard/api/_studentvue.js" "$STAGE/studentvue.js"
 chmod +x "$STAGE/run.sh"
 
 cd "$STAGE"

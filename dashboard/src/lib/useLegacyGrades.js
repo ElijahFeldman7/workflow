@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { readLegacyGradebook } from "./studentvueLegacy";
 
 const refreshInterval = 5 * 60 * 1000;
-const requestTimeout = 15000;
+const requestTimeout = 60000;
 const reconnectKey = "studentVueReconnect";
 
 export function shouldReconnectGrades(uid) {
@@ -13,9 +13,31 @@ export function shouldReconnectGrades(uid) {
   }
 }
 
+const gradesKey = "studentVueGrades";
+
+export function loadSavedGrades(uid) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(gradesKey));
+    return uid && saved?.uid === uid && Array.isArray(saved.gradebook?.courses) ? saved.gradebook : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveGrades(uid, gradebook) {
+  if (!uid) return;
+  try {
+    localStorage.setItem(gradesKey, JSON.stringify({ uid, gradebook }));
+  } catch {
+    // Grades still show from memory when browser storage is full or unavailable.
+  }
+}
+
 export function rememberGradeConnection(uid, connected) {
   if (!uid) return;
   try {
+    // Disconnecting, signing out and hiding the tab also remove saved grades.
+    if (!connected && loadSavedGrades(uid)) localStorage.removeItem(gradesKey);
     if (connected) localStorage.setItem(reconnectKey, uid);
     else if (shouldReconnectGrades(uid)) localStorage.removeItem(reconnectKey);
   } catch {
@@ -46,8 +68,14 @@ export function useLegacyGrades({ active, onResult }) {
     nextRefresh.current = Date.now() + refreshInterval;
     const timeout = setTimeout(() => controller.abort(), requestTimeout);
     let result;
+    let partial = false;
     try {
-      result = await readLegacyGradebook(credentials.current, controller.signal);
+      result = await readLegacyGradebook(credentials.current, controller.signal, (summary) => {
+        if (pending.current !== controller) return;
+        partial = true;
+        setConnected(true);
+        onResult(summary);
+      });
     } catch {
       result = { status: "legacy-unavailable" };
     } finally {
@@ -59,7 +87,7 @@ export function useLegacyGrades({ active, onResult }) {
 
     if (result.status === "ok") {
       setConnected(true);
-    } else if (result.status !== "legacy-unavailable" || !connected) {
+    } else if (result.status !== "legacy-unavailable" || !(connected || partial)) {
       disconnect();
     }
     onResult(result);

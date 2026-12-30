@@ -4,7 +4,7 @@ import { DarkModeProvider } from "./context/DarkModeContext";
 import { onAuthStateChanged } from "firebase/auth";
 import { push, ref, runTransaction } from "firebase/database";
 import { logout } from "./firebase";
-import { rememberGradeConnection, shouldReconnectGrades } from "./lib/useLegacyGrades";
+import { loadSavedGrades, saveGrades, rememberGradeConnection, shouldReconnectGrades } from "./lib/useLegacyGrades";
 
 const renderApp = () => {
   return render(
@@ -312,7 +312,7 @@ describe("App component", () => {
       localStorage.setItem("workPrefs", JSON.stringify({ showGrades: true }));
       rememberGradeConnection(mockUser.uid, true);
       const fetch = global.fetch;
-      global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 401 });
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ status: "legacy-sign-in-failed" }) });
       const match = Element.prototype.matches;
       const autofill = jest.spyOn(Element.prototype, "matches").mockImplementation(function (selector) {
         return selector === ":autofill" ? this.dataset.autofilled === "true" : match.call(this, selector);
@@ -344,13 +344,15 @@ describe("App component", () => {
       push.mockReturnValue({ key: "imported-algebra" });
       const save = jest.fn();
       runTransaction.mockImplementation(async (_location, update) => save(update(null)));
-      const gradebook = `<Gradebook><ReportingPeriod GradePeriod="Q2"/><Courses><Course Title="Algebra 2" Period="1">
-        <Marks><Mark CalculatedScoreString="B" CalculatedScoreRaw="85"><Assignments>
-          <Assignment GradebookID="1" Measure="Quiz" Type="Summative" Points="85 / 100"/>
-        </Assignments></Mark></Marks>
-      </Course></Courses></Gradebook>`;
-      global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => `
-        <ProcessWebServiceRequestResult xmlns="http://edupoint.com/webservices/"><![CDATA[${gradebook}]]></ProcessWebServiceRequestResult>` });
+      const gradebook = {
+        status: "ok",
+        term: "Q2",
+        courses: [{
+          name: "Algebra 2", period: "1", mark: "B", percent: 85, categories: [],
+          assignments: [{ id: "assignment:1", name: "Quiz", category: "Summative", earned: 85, possible: 100, score: "", comment: "", date: "", gradedDate: "", excluded: false }],
+        }],
+      };
+      global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => gradebook });
       try {
         renderApp();
         enableGrades();
@@ -407,6 +409,21 @@ describe("App component", () => {
       } finally {
         global.fetch = fetch;
       }
+    });
+
+    test("shows saved grades at once and removes them on disconnect", () => {
+      localStorage.setItem("workPrefs", JSON.stringify({ showGrades: true }));
+      saveGrades(mockUser.uid, {
+        status: "ok", term: "Q2", updatedAt: Date.now(),
+        courses: [{ name: "Saved Algebra", period: "1", percent: 95, mark: "A", assignments: [], categories: [] }],
+      });
+      renderApp();
+      fireEvent.click(screen.getByRole("button", { name: "Grades" }));
+      expect(screen.getByText("Saved Algebra")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "StudentVUE" }));
+      fireEvent.click(screen.getByRole("button", { name: "Clear grades" }));
+      expect(screen.queryByText("Saved Algebra")).not.toBeInTheDocument();
+      expect(loadSavedGrades(mockUser.uid)).toBeNull();
     });
 
     test("shows and clears a browser-only gradebook snapshot", async () => {
