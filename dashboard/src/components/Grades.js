@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "./Icons";
 import { STUDENTVUE, courseKey, fcpsLetter, gradeTrend, parseScore, projectCourseGrade, readGradebook, recentGrades } from "../lib/grades";
 import GradeTrend from "./GradeTrend";
-import { rememberGradeConnection, shouldReconnectGrades, useLegacyGrades } from "../lib/useLegacyGrades";
+import { loadSavedGrades, rememberGradeConnection, saveGrades, shouldReconnectGrades, useLegacyGrades } from "../lib/useLegacyGrades";
 import { schoolYearFor, syncStudentVueClasses } from "../lib/studentvueClasses";
 
 const quiet = "rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50";
@@ -20,8 +20,9 @@ const messages = {
   "no-courses": "Open the all classes overview in StudentVUE",
   unavailable: "Couldn’t read StudentVUE",
   "legacy-sign-in-failed": "FCPS rejected the student ID or password",
-  "legacy-retired": "FCPS legacy sign-in is unavailable",
-  "legacy-unavailable": "Couldn’t read the FCPS legacy gradebook",
+  "legacy-paused": "Sign-in paused to avoid locking your FCPS account. Try again later",
+  "gradebook-off": "FCPS has turned the Grade Book off for now",
+  "legacy-unavailable": "Couldn’t read the FCPS gradebook",
   "legacy-empty": "No courses for this grading period",
 };
 const emptyScenario = { scores: {}, added: [] };
@@ -121,7 +122,7 @@ function NewAssignment({ categories, onAdd, onCancel }) {
   );
 }
 
-function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onRemove, onReset, onBack }) {
+function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onRemove, onReset, onBack, loading }) {
   const [adding, setAdding] = useState(false);
   const [actualOnly, setActualOnly] = useState(false);
   const assignments = course.assignments || [];
@@ -213,6 +214,8 @@ function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onRemove, on
             })}
           </ul>
         </>
+      ) : loading ? (
+        <p className="py-4 text-sm text-muted-foreground" role="status">Loading assignments</p>
       ) : (
         <a href={STUDENTVUE} target="_blank" rel="noreferrer" className="inline-block py-4 text-sm text-muted-foreground hover:underline">
           View assignments in StudentVUE
@@ -355,16 +358,17 @@ function Connection({ open, onOpen, resume, legacy, snapshot, importing, status,
 
 export default function Grades({ user, active = true, showGraph = false }) {
   const uid = user?.uid;
-  const [snapshot, setSnapshot] = useState(null);
+  const [saved] = useState(() => loadSavedGrades(uid));
+  const [snapshot, setSnapshot] = useState(saved);
   const [status, setStatus] = useState("");
   const [importing, setImporting] = useState(false);
   const [resume, setResume] = useState(() => shouldReconnectGrades(uid));
   const [authOpen, setAuthOpen] = useState(resume);
   const [selected, setSelected] = useState(null);
   const [scenarios, setScenarios] = useState({});
-  const [recent, setRecent] = useState([]);
+  const [recent, setRecent] = useState(() => saved ? recentGrades(saved, null, new Map()).items : []);
   const [notice, setNotice] = useState("");
-  const previous = useRef(null);
+  const previous = useRef(saved);
   const detected = useRef(new Map());
   const nextAssignmentId = useRef(0);
   const classSync = useRef({ saved: "", pending: "" });
@@ -381,7 +385,12 @@ export default function Grades({ user, active = true, showGraph = false }) {
     setClassSyncError(false);
   }, []);
   const showResult = useCallback((result) => {
-    if (result.status === "ok") {
+    if (result.partial) {
+      // Keep a finished gradebook on screen while it refreshes.
+      setSnapshot((current) => (current && !current.partial ? current : result));
+      setStatus("");
+      setAuthOpen(false);
+    } else if (result.status === "ok") {
       const latest = recentGrades(result, previous.current, detected.current);
       previous.current = result;
       detected.current = latest.recent;
@@ -391,15 +400,21 @@ export default function Grades({ user, active = true, showGraph = false }) {
       setStatus("");
       setAuthOpen(false);
     } else {
+      setSnapshot((current) => (current?.partial ? { ...current, partial: false } : current));
       setStatus(messages[result.status] || messages.unavailable);
     }
   }, []);
   const handleLegacyResult = useCallback((result) => {
+    let shown = result;
+    if (result.status === "ok" && !result.partial) {
+      shown = { ...result, updatedAt: Date.now() };
+      saveGrades(uid, shown);
+    }
     if (result.status === "ok") rememberGradeConnection(uid, true);
-    if (result.status === "legacy-sign-in-failed" || result.status === "legacy-retired") {
+    if (result.status === "legacy-sign-in-failed" || result.status === "legacy-paused") {
       rememberGradeConnection(uid, false);
     }
-    showResult(result);
+    showResult(shown);
   }, [uid, showResult]);
   const legacy = useLegacyGrades({ active, onResult: handleLegacyResult });
 
@@ -423,7 +438,8 @@ export default function Grades({ user, active = true, showGraph = false }) {
   }, [snapshot, uid]);
 
   useEffect(() => {
-    if (!snapshot) return;
+    // Saved sign-in grades stay until disconnect; companion reads expire.
+    if (!snapshot || snapshot.updatedAt) return;
     const timeout = setTimeout(clearGrades, cacheDuration);
     return () => clearTimeout(timeout);
   }, [snapshot, clearGrades]);
@@ -442,7 +458,8 @@ export default function Grades({ user, active = true, showGraph = false }) {
   };
   const connect = (username, password) => {
     setResume(false);
-    clearGrades();
+    // Saved grades stay on screen while the new ones load.
+    if (!snapshot?.updatedAt) clearGrades();
     setStatus("");
     legacy.connect(username, password);
   };
@@ -479,7 +496,7 @@ export default function Grades({ user, active = true, showGraph = false }) {
   return (
     <section className="mx-auto max-w-3xl text-foreground">
       {course ? (
-        <CourseDetail
+        <CourseDetail loading={snapshot.partial}
           key={selected}
           course={course}
           scenario={scenario}
@@ -509,6 +526,12 @@ export default function Grades({ user, active = true, showGraph = false }) {
               />
             )}
           </header>
+          {snapshot?.updatedAt && (
+            <p className="pt-2 text-xs text-muted-foreground">
+              Updated {new Date(snapshot.updatedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+              {legacy.busy && " · Refreshing"}
+            </p>
+          )}
           {snapshot && (
             <ul className="divide-y divide-border">
               {snapshot.courses.map((item) => {

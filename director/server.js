@@ -9,6 +9,11 @@ const path = require("path");
 
 const express = require("express");
 
+// Deploys copy studentvue.js next to this file; a checkout keeps it with the dashboard.
+const { respond } = require(
+  fs.existsSync(path.join(__dirname, "studentvue.js")) ? "./studentvue" : "../dashboard/api/_studentvue"
+);
+
 const APP_DIR = __dirname;
 const BUILD_DIR = path.join(APP_DIR, "build");
 const TOKEN_PATH = process.env.DEPLOY_TOKEN_PATH || "/site/.deploy-token";
@@ -96,6 +101,23 @@ app.post("/__deploy", async (req, res) => {
   }
 });
 
+// Signs in to FCPS for one grade book read. Never log the request body.
+app.post("/api/grades", express.json({ limit: "4kb" }), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { username, password } = req.body || {};
+  const valid = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max;
+  if (!valid(username, 128) || !valid(password, 256)) {
+    res.status(400).json({ status: "legacy-unavailable" });
+    return;
+  }
+  await respond(res, username, password);
+});
+
+// The default error handler would print parts of a malformed body.
+app.use("/api", (err, req, res, next) => {
+  res.status(400).json({ status: "legacy-unavailable" });
+});
+
 app.use(express.static(BUILD_DIR));
 
 // React Router uses real paths (/app, /terms, /privacy), so unmatched GETs
@@ -112,7 +134,9 @@ app.listen(port, host, () => {
 
 // Poll the deploy branch so pushes land without anyone touching the terminal.
 // Set DEPLOY_POLL_SECONDS=0 to turn this off.
-const pollSeconds = Number(process.env.DEPLOY_POLL_SECONDS || 60);
+// Never poll from a source checkout: pulling runs `git reset --hard`.
+const inCheckout = fs.existsSync(path.join(APP_DIR, "..", "dashboard"));
+const pollSeconds = inCheckout ? 0 : Number(process.env.DEPLOY_POLL_SECONDS || 60);
 if (pollSeconds > 0) {
   setInterval(() => {
     pullLatest()

@@ -1,68 +1,46 @@
 import { readLegacyGradebook } from "./studentvueLegacy";
 
-const wrap = (payload) => `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
-  <soap:Body><ProcessWebServiceRequestResponse xmlns="http://edupoint.com/webservices/">
-    <ProcessWebServiceRequestResult><![CDATA[${payload}]]></ProcessWebServiceRequestResult>
-  </ProcessWebServiceRequestResponse></soap:Body>
-</soap:Envelope>`;
+const credentials = { username: "student", password: "synthetic" };
+const fetch = global.fetch;
+afterEach(() => { global.fetch = fetch; });
 
-const credentials = { username: "student&1", password: "synthetic<password>&" };
-const originalFetch = global.fetch;
-afterEach(() => { global.fetch = originalFetch; });
+const reply = (body, ok = true) => jest.fn().mockResolvedValue({ ok, json: async () => body });
 
-test("posts directly to FCPS and returns only the active term, scores, and category weights", async () => {
-  const text = wrap(`<Gradebook ErrorMessage="">
-    <ReportingPeriod GradePeriod="Q2"/>
-    <Courses>
-      <Course Title="Algebra 2" Period="1" StaffEMail="private@example.com" SectionGU="private">
-        <Marks>
-          <Mark MarkName="Q1" CalculatedScoreString="B" CalculatedScoreRaw="85"/>
-          <Mark MarkName="Q2" CalculatedScoreString="A-" CalculatedScoreRaw="92.5">
-            <GradeCalculationSummary>
-              <AssignmentGradeCalc Type="Summative" Weight="70%" Points="37 / 40"/>
-            </GradeCalculationSummary>
-            <Assignments>
-              <Assignment GradebookID="3" Measure="Quiz" Type="Summative" Points="37 / 40" Score="A" DueDate="11/6/2026" StudentID="private"/>
-              <Assignment GradebookID="4" Measure="Lab" Points=" / 0" PointsPossible="15" Notes="Review the results"/>
-            </Assignments>
-          </Mark>
-        </Marks>
-      </Course>
-      <Course Title="Biology" Period="2"><Marks><Mark CalculatedScoreString="N/A" CalculatedScoreRaw="0"/></Marks></Course>
-    </Courses>
-  </Gradebook>`);
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => text });
-  const signal = new AbortController().signal;
+test("posts the sign-in to the Workflow server and keeps assignments", async () => {
+  const course = {
+    name: "Algebra 2", period: "1", mark: "A-", percent: 92.5,
+    assignments: [{ id: "assignment:3" }], categories: [{ name: "Summative", weight: 70 }],
+  };
+  global.fetch = reply({ status: "ok", term: "Quarter 2", courses: [course] });
 
-  expect(await readLegacyGradebook(credentials, signal)).toEqual({
-    status: "ok",
-    term: "Q2",
-    courses: [
-      {
-        name: "Algebra 2", period: "1", mark: "A-", percent: 92.5,
-        assignments: [
-          { id: "assignment:3", name: "Quiz", category: "Summative", earned: 37, possible: 40, score: "A", comment: "", date: "2026-11-06", gradedDate: "", excluded: false },
-          { id: "assignment:4", name: "Lab", category: "", earned: null, possible: 15, score: "", comment: "Review the results", date: "", gradedDate: "", excluded: false },
-        ],
-        categories: [{ name: "Summative", weight: 70, earned: 37, possible: 40 }],
-      },
-      { name: "Biology", period: "2", mark: "", percent: null, assignments: [], categories: [] },
-    ],
-  });
+  expect(await readLegacyGradebook(credentials)).toEqual({ status: "ok", term: "Quarter 2", courses: [course] });
   const [url, options] = global.fetch.mock.calls[0];
-  expect(url).toBe("https://sisstudent.fcps.edu/SVUE/Service/PXPCommunication.asmx");
-  expect(options).toMatchObject({ method: "POST", redirect: "error", cache: "no-store", credentials: "omit", signal });
-  expect(options.body).toContain("<userID>student&amp;1</userID>");
-  expect(options.body).toContain("<password>synthetic&lt;password&gt;&amp;</password>");
-  expect(options.body).toContain("<skipLoginLog>0</skipLoginLog>");
+  expect(url).toBe("/api/grades");
+  expect(JSON.parse(options.body)).toEqual(credentials);
 });
 
 test.each([
-  ['<RT_ERROR ERROR_MESSAGE="Invalid user id or password (ID: example)" />', "legacy-sign-in-failed"],
-  ['<RT_ERROR ERROR_MESSAGE="Legacy authentication disabled. Use SSO." />', "legacy-retired"],
-  ['<Gradebook><Courses /></Gradebook>', "legacy-empty"],
-  ['<Gradebook ErrorMessage="unexpected error" />', "legacy-unavailable"],
-])("returns a fixed status for %s", async (payload, status) => {
-  global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => wrap(payload) });
+  [{ status: "legacy-sign-in-failed" }, true, "legacy-sign-in-failed"],
+  [{ status: "gradebook-off" }, true, "gradebook-off"],
+  [{ status: "anything else" }, true, "legacy-unavailable"],
+  [{}, false, "legacy-unavailable"],
+])("returns a fixed status for %j", async (body, ok, status) => {
+  global.fetch = reply(body, ok);
   expect(await readLegacyGradebook(credentials)).toEqual({ status });
+});
+
+test("reports course grades before assignments arrive", async () => {
+  const course = { name: "Algebra 2", period: "1", mark: "A", percent: 95 };
+  const lines = [
+    { status: "ok", term: "Q2", partial: true, courses: [course] },
+    { status: "ok", term: "Q2", courses: [{ ...course, assignments: [{ id: "a" }], categories: [] }] },
+  ].map((line) => Buffer.from(`${JSON.stringify(line)}\n`));
+  const read = jest.fn(async () => (lines.length ? { value: lines.shift() } : { done: true }));
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, body: { getReader: () => ({ read }) } });
+  global.TextDecoder = require("util").TextDecoder;
+  const onPartial = jest.fn();
+
+  const result = await readLegacyGradebook(credentials, undefined, onPartial);
+  expect(onPartial).toHaveBeenCalledWith({ status: "ok", term: "Q2", partial: true, courses: [course] });
+  expect(result.courses[0].assignments).toEqual([{ id: "a" }]);
 });
