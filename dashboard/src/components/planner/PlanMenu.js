@@ -75,7 +75,7 @@ const PlanMenu = ({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -83,7 +83,7 @@ const PlanMenu = ({
         aria-modal="true"
         aria-label={`Plan ${entry.title}`}
         onClick={(event) => event.stopPropagation()}
-        className="w-full sm:max-w-md bg-card text-foreground rounded-t-lg sm:rounded-lg shadow-lg p-4"
+        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-card text-foreground rounded-t-xl sm:rounded-lg shadow-lg p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4"
       >
         <div className="flex items-center gap-2 pb-2 border-b border-border">
           {!fixed && (

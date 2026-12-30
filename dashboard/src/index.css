@@ -326,3 +326,29 @@
     background: hsl(var(--muted-foreground) / 0.5);
   }
 }
+
+/* Phones and tablets. */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: coarse) {
+  /* iOS zooms into any field with text under 16px. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (display-mode: standalone) {
+  /* The installed app should not bounce the whole page or select labels on long press. */
+  body {
+    overscroll-behavior-y: none;
+  }
+  button,
+  nav {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

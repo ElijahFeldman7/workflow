@@ -5,6 +5,7 @@ import App from "./App";
 import reportWebVitals from "./reportWebVitals";
 import { DarkModeProvider } from "./context/DarkModeContext";
 import { applyPalette, readPalette } from "./lib/theme";
+import { registerServiceWorker } from "./lib/pwa";
 
 applyPalette(readPalette());
 
@@ -18,3 +19,4 @@ root.render(
 );
 
 reportWebVitals();
+registerServiceWorker();

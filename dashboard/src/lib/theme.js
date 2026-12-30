@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { syncThemeColor } from "./pwa";
 
 const KEY = "palette";
 const EVENT = "palettechange";
@@ -30,6 +31,7 @@ export function applyPalette(id) {
   if (!isValid(id) || id === DEFAULT_PALETTE)
     root.removeAttribute("data-palette");
   else root.setAttribute("data-palette", id);
+  syncThemeColor();
 }
 
 export function usePalette() {

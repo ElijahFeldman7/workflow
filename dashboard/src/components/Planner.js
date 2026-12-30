@@ -10,6 +10,7 @@ import { usePlanner } from "../lib/usePlanner";
 import { useGoogleSync } from "../lib/useGoogleSync";
 import { useWorkPrefs } from "../lib/workPrefs";
 import { useCaptureMemory } from "../lib/useCaptureMemory";
+import { useSwipe } from "../lib/useSwipe";
 import {
   backlogGroups,
   carryOver,
@@ -59,6 +60,12 @@ const Planner = ({ user }) => {
   const step = (delta) =>
     setSelected((key) => (isWeek ? shiftWeek(key, delta) : addDaysKey(key, delta)));
 
+  const swipe = useSwipe({
+    onLeft: () => step(1),
+    onRight: () => step(-1),
+    enabled: !isWeek,
+  });
+
   const openDay = (key) => {
     setSelected(key);
     setPref("plannerView", "day");
@@ -71,7 +78,7 @@ const Planner = ({ user }) => {
 
   return (
     <div className="space-y-4">
-      <div className="bg-card shadow rounded-md px-6 py-4 transition-colors duration-200">
+      <div className="bg-card shadow rounded-md px-4 sm:px-6 py-3 sm:py-4 transition-colors duration-200">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -170,7 +177,10 @@ const Planner = ({ user }) => {
             />
           </div>
 
-          <div className="order-1 lg:order-2 bg-card shadow rounded-md p-4 transition-colors duration-200 min-w-0">
+          <div
+            className="order-1 lg:order-2 bg-card shadow rounded-md p-3 sm:p-4 transition-colors duration-200 min-w-0"
+            {...swipe}
+          >
             {isWeek ? (
               <WeekBoard
                 days={weekDays}

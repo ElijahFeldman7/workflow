@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { syncThemeColor } from "../lib/pwa";
 
 const DarkModeContext = createContext();
 
@@ -31,6 +32,7 @@ export const DarkModeProvider = ({ children }) => {
     } else {
       document.documentElement.classList.remove("dark");
     }
+    syncThemeColor();
   }, [isDarkMode]);
 
   useEffect(() => {

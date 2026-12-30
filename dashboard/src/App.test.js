@@ -31,6 +31,10 @@ jest.mock("./firebase", () => ({
   signInWithGoogle: jest.fn(),
 }));
 
+// The phone tab bar repeats every tab label; it has its own tests.
+jest.mock("./components/BottomNav", () => (props) => (
+  <div data-testid="bottom-nav" data-active={props.activeTab} />
+));
 jest.mock("./components/Planner", () => () => (
   <div data-testid="planner">Planner</div>
 ));
@@ -484,6 +488,17 @@ describe("App component", () => {
       expect(screen.getByText("Knowledge")).not.toHaveClass(
         "bg-primary/15 text-primary"
       );
+    });
+
+    test("a home-screen shortcut opens its tab once, then clears the URL", async () => {
+      window.history.replaceState(null, "", "/app?tab=plan");
+      renderApp();
+
+      await waitFor(() =>
+        expect(screen.getByTestId("bottom-nav")).toHaveAttribute("data-active", "plan")
+      );
+      expect(screen.getByTestId("planner")).toBeInTheDocument();
+      expect(window.location.search).toBe("");
     });
 
     test("navItems array is correctly structured", () => {

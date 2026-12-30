@@ -1,9 +1,10 @@
 import React, { useRef, useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { auth } from "./firebase";
+import { auth, logout } from "./firebase";
 import { onAuthStateChanged } from "firebase/auth";
 
 import Navbar from "./components/Navbar";
+import BottomNav from "./components/BottomNav";
 import Landing from "./components/landing/Landing";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
@@ -19,6 +20,7 @@ import QuickLinks from "./components/QuickLinks";
 import UserSettings from "./components/UserSettings";
 import { useWorkPrefs } from "./lib/workPrefs";
 import { rememberGradeConnection, shouldReconnectGrades } from "./lib/useLegacyGrades";
+import { tabFromUrl } from "./lib/pwa";
 
 export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph }) => [
   { id: "work", label: "Work", component: <WorkTracker user={user} /> },
@@ -43,9 +45,18 @@ export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph }) =
 
 const Dashboard = ({ user }) => {
   const [preferences] = useWorkPrefs();
-  const [selectedTab, setActiveTab] = useState(() =>
-    preferences.showGrades && shouldReconnectGrades(user.uid) ? "grades" : "work"
-  );
+  const [selectedTab, setActiveTab] = useState(() => {
+    const ids = buildNavItems(user, "", preferences).map((item) => item.id);
+    const linked = tabFromUrl(ids);
+    if (linked) return linked;
+    return preferences.showGrades && shouldReconnectGrades(user.uid) ? "grades" : "work";
+  });
+  // A home-screen shortcut like ?tab=plan is used once, then dropped from the URL.
+  useEffect(() => {
+    if (window.location.search.includes("tab=")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
   useEffect(() => {
     if (!preferences.showGrades) rememberGradeConnection(user.uid, false);
   }, [preferences.showGrades, user.uid]);
@@ -65,12 +76,20 @@ const Dashboard = ({ user }) => {
         onOpenSettings={() => setActiveTab("settings")}
       />
 
-      <main className={`flex-1 py-8 px-4 sm:px-6 lg:px-8 ${gradesActive ? "grades-page" : ""}`}>
+      <main className={`flex-1 pt-4 sm:pt-8 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-8 px-3 sm:px-6 lg:px-8 ${gradesActive ? "grades-page" : ""}`}>
         <div className="max-w-6xl mx-auto">
           {!gradesActive && ActiveComponent}
           {gradesTab && <div hidden={!gradesActive}>{gradesTab.component}</div>}
         </div>
       </main>
+
+      <BottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        navItems={navItems.filter((item) => !item.hidden)}
+        onOpenSettings={() => setActiveTab("settings")}
+        onSignOut={logout}
+      />
     </div>
   );
 };
