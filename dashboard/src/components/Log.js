@@ -5,7 +5,7 @@ import { CheckEntry, ScaleEntry } from "./log/QuickEntry";
 import Fields from "./log/Fields";
 import History from "./log/History";
 import { EditSetSheet, ExerciseSheet, NewExercise, Sheet } from "./log/Sheets";
-import { ActivityCard, GoalLine, QuickWorkoutSheet, WeekChart, trackerStatus, weeklyText } from "./log/Cards";
+import { ActivityCard, DayBars, GoalRow, QuickWorkoutSheet, StreakPill, trackerStatus, weeklyText } from "./log/Cards";
 import { useWorkPrefs } from "../lib/workPrefs";
 import { GoalDetail, GoalSheet } from "./log/Goals";
 import { GroupSheet, StreakLine } from "./log/Stats";
@@ -199,6 +199,7 @@ const Log = ({ user }) => {
   const [quickId, setQuickId] = useState(null); // tracker open in the quick sheet
   const [options, setOptions] = useState(false);
   const [quickWorkout, setQuickWorkout] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [prefs, setPref] = useWorkPrefs();
   const [session, setSessionState] = useState(() => (user?.uid ? readSession(user.uid) : null));
   const setSession = useCallback(
@@ -315,6 +316,22 @@ const Log = ({ user }) => {
     const first = [...group.trackers].sort((a, b) => a.createdAt - b.createdAt)[0];
     setSession({ group: group.name, startedAt: Date.now(), activeId: first?.id || null, bests: 0 });
   };
+  // Cancel a workout: nothing logged ends it; otherwise keep or discard what was.
+  const sessionEntries = () =>
+    session
+      ? sessionTrackers.flatMap((t) => (setsById[t.id] || []).filter((set) => set.at >= session.startedAt).map((set) => [t.id, set]))
+      : [];
+  const cancelSession = (discard) => {
+    const entries = sessionEntries();
+    if (discard) entries.forEach(([trackerId, set]) => log.deleteSet(trackerId, set.id));
+    setCancelling(false);
+    setSession(null);
+    setChosenId(null);
+    if (discard && entries.length) {
+      setToast({ text: `Workout cancelled, ${entries.length} entr${entries.length === 1 ? "y" : "ies"} removed`, undo: () => entries.forEach(([trackerId, set]) => log.restoreSet(trackerId, set)) });
+    }
+  };
+
   const finishSession = () => {
     const done = sessionSummary(sessionTrackers, setsById, session.startedAt);
     const bits = [];
@@ -498,28 +515,43 @@ const Log = ({ user }) => {
         </button>
       </div>
 
-      {(
-        <div className="bg-card shadow rounded-2xl p-4 space-y-3">
-          <div className="flex items-baseline justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Goals</h3>
-            <button onClick={() => setGoalAdding(true)} className="text-xs font-medium text-primary hover:underline">+ Goal</button>
+      <div className="bg-card shadow rounded-3xl p-5">
+        {groupWeekly(pageGroup.name) > 0 ? (
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">This week</p>
+              <p className="mt-1 text-4xl font-semibold tabular-nums text-foreground">
+                {weeklyText(pageGroup.trackers, setsById, groupWeekly(pageGroup.name)).current}
+                <span className="text-xl text-muted-foreground font-normal"> of {groupWeekly(pageGroup.name)}</span>
+              </p>
+            </div>
+            <StreakPill trackers={pageGroup.trackers} setsById={setsById} goal={groupWeekly(pageGroup.name)} showStreak={prefs.logStreaks} />
           </div>
-          {groupWeekly(pageGroup.name) === 0 && goalsFor(pageGroup.trackers, pageGroup.name).length === 0 && (
-            <p className="text-sm text-muted-foreground">A weekly target or a best to reach, like a 6:30 mile.</p>
-          )}
-          {groupWeekly(pageGroup.name) > 0 && (
-            <>
-              <p className="text-sm text-foreground">{weeklyText(pageGroup.trackers, setsById, groupWeekly(pageGroup.name), prefs.logStreaks).text}</p>
-              {prefs.logStreaks && <WeekChart trackers={pageGroup.trackers} setsById={setsById} target={groupWeekly(pageGroup.name)} />}
-            </>
-          )}
-          {goalsFor(pageGroup.trackers, pageGroup.name).map((goal) => (
-            <GoalLine key={goal.id} goal={goal} trackers={pageGroup.trackers} setsById={setsById} onOpen={() => setGoalOpen(goal)} showSubject />
-          ))}
+        ) : (
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">This week</p>
+        )}
+        <div className="mt-4">
+          <DayBars trackers={pageGroup.trackers} setsById={setsById} />
         </div>
-      )}
+      </div>
 
-      <div className="bg-card shadow rounded-2xl p-2">
+      <div className="bg-card shadow rounded-3xl p-5">
+        <div className="flex items-baseline justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Goals</h3>
+          <button onClick={() => setGoalAdding(true)} className="text-sm font-medium text-primary">+ Goal</button>
+        </div>
+        {goalsFor(pageGroup.trackers, pageGroup.name).length === 0 ? (
+          <p className="mt-2 text-sm text-muted-foreground">A best to reach, like a 6:30 mile.</p>
+        ) : (
+          <div className="mt-2 divide-y divide-border">
+            {goalsFor(pageGroup.trackers, pageGroup.name).map((goal) => (
+              <GoalRow key={goal.id} goal={goal} trackers={pageGroup.trackers} setsById={setsById} onOpen={() => setGoalOpen(goal)} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="bg-card shadow rounded-3xl p-2">
         <div className="flex items-center justify-between px-2 pt-1 pb-1">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Exercises</h3>
         </div>
@@ -691,13 +723,36 @@ const Log = ({ user }) => {
           <h2 className="text-xl font-semibold text-foreground truncate">{session.group}</h2>
           <p className="text-xs text-muted-foreground">started {startTime(session.startedAt)}</p>
         </div>
-        <button
-          onClick={finishSession}
-          className="flex-shrink-0 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground active:scale-95 transition"
-        >
-          Finish
-        </button>
+        <div className="flex flex-shrink-0 items-center gap-1">
+          <button
+            onClick={() => (sessionEntries().length ? setCancelling(true) : cancelSession(false))}
+            className="rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={finishSession}
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground active:scale-95 transition"
+          >
+            Finish
+          </button>
+        </div>
       </div>
+      {cancelling && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2.5 text-sm">
+          <span className="text-foreground">
+            Remove the {sessionEntries().length} entr{sessionEntries().length === 1 ? "y" : "ies"} from this workout?
+          </span>
+          <span className="flex gap-1">
+            <button onClick={() => cancelSession(false)} className="rounded-lg px-3 py-1.5 text-foreground hover:bg-background">
+              Keep them
+            </button>
+            <button onClick={() => cancelSession(true)} className="rounded-lg bg-destructive px-3 py-1.5 font-medium text-destructive-foreground">
+              Remove
+            </button>
+          </span>
+        </div>
+      )}
 
       <ul className="divide-y divide-border">
         {sessionTrackers.map((exercise) => {
@@ -855,13 +910,14 @@ const Log = ({ user }) => {
         <GoalSheet
           trackers={pageGroup ? pageGroup.trackers.filter((t) => !t.hidden) : exercises.filter((t) => !t.hidden)}
           groups={pageGroup ? [pageGroup.name] : grouped.groups.map((group) => group.name)}
+          currentBest={(tracker, distance) => reachValue({ distance }, tracker, setsById[tracker.id] || [])}
           onClose={() => setGoalAdding(false)}
           onSave={(goal) => {
             if (goal.type === "weekly") setWeekly(goal);
             else if (goal.type === "reach") {
-              // Remember where you started so progress is measured from there.
+              // Remember where you started (your best now, unless you typed one).
               const tracker = byId(goal.trackerId);
-              const from = tracker ? reachValue(goal, tracker, setsById[tracker.id] || []) : null;
+              const from = goal.from || (tracker ? reachValue(goal, tracker, setsById[tracker.id] || []) : null);
               log.addGoal(from ? { ...goal, from } : goal);
             } else log.addGoal(goal);
             setGoalAdding(false);
@@ -875,6 +931,10 @@ const Log = ({ user }) => {
           trackers={log.allExercises}
           setsById={setsById}
           onClose={() => setGoalOpen(null)}
+          onChangeFrom={(from) => {
+            log.patchGoal(goalOpen.id, { from });
+            setGoalOpen(null);
+          }}
           onDelete={() => {
             log.deleteGoal(goalOpen.id);
             setGoalOpen(null);

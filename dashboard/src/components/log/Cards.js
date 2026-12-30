@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { daysWithEntries, goalProgress, weekStreak, weeklyCounts } from "../../lib/logStats";
+import { daysWithEntries, goalProgress, weekStreak } from "../../lib/logStats";
 import { dateKeyOf, formatSpan, formatValue, lastSet, openEntry } from "../../lib/log";
 import { todayKey, fromDateKey } from "../../constants/work";
 import { Sheet } from "./Sheets";
@@ -12,56 +12,105 @@ const ago = (key, today = todayKey()) => {
   return `${days} days ago`;
 };
 
-// Days logged per week for the last 8 weeks, with the weekly target as a line.
-export const WeekChart = ({ trackers, setsById, target }) => {
-  const weeks = weeklyCounts(daysWithEntries(trackers, setsById), 8);
-  const top = Math.max(7, target);
+// A progress ring with something in the middle.
+export const Ring = ({ fraction, size = 56, stroke = 6, className = "text-primary", children }) => {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const f = Math.max(0, Math.min(1, fraction || 0));
   return (
-    <div className="relative h-10 flex items-end gap-1" aria-hidden="true">
-      {target > 0 && (
-        <div
-          className="absolute inset-x-0 border-t border-dashed border-muted-foreground/40"
-          style={{ bottom: `${(target / top) * 100}%` }}
-        />
-      )}
-      {weeks.map((week) => (
-        <div key={week.start} className="flex-1 h-full flex items-end">
-          <div
-            className={`w-full rounded-sm ${
-              week.current ? "bg-primary/50" : target && week.count >= target ? "bg-primary" : "bg-muted-foreground/30"
-            }`}
-            style={{ height: `${Math.max(week.count ? 8 : 3, (week.count / top) * 100)}%` }}
+    <span className="relative inline-flex items-center justify-center flex-shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
+        {f > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${c * f} ${c}`}
+            className={`stroke-current ${className} transition-all duration-500`}
           />
+        )}
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center">{children}</span>
+    </span>
+  );
+};
+
+const Flame = ({ className = "w-3.5 h-3.5" }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 2c.6 3.1-1 5-2.6 6.8C7.8 10.6 6 12.5 6 15.5 6 19 8.7 22 12 22s6-2.8 6-6.3c0-2.6-1.3-4.4-2.6-5.8-.3 1.6-1.1 2.7-2.2 3.2.4-2.9-.2-6.6-1.2-11.1z" />
+  </svg>
+);
+
+// A flame and the number of weeks in a row the weekly target was hit.
+// Nothing until there is a streak.
+export const StreakPill = ({ trackers, setsById, goal, showStreak = true }) => {
+  const s = weekStreak(daysWithEntries(trackers, setsById), goal);
+  if (!showStreak || !s.streak) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2.5 py-1 text-xs font-medium tabular-nums text-orange-500" aria-label={`${s.streak} week streak`}>
+      <Flame />
+      {s.streak} week{s.streak === 1 ? "" : "s"}
+    </span>
+  );
+};
+
+export const weeklyText = (trackers, setsById, target) => {
+  const s = weekStreak(daysWithEntries(trackers, setsById), target);
+  return { current: s.current, met: s.metNow, streak: s.streak, best: s.best };
+};
+
+// This week, Monday to Sunday: a bar per day for how much was logged.
+export const DayBars = ({ trackers, setsById }) => {
+  const s = weekStreak(daysWithEntries(trackers, setsById), 1);
+  const counts = s.weekDays.map((day) =>
+    trackers.reduce((sum, t) => sum + (setsById[t.id] || []).filter((set) => dateKeyOf(set.at) === day.key).length, 0)
+  );
+  const max = Math.max(1, ...counts);
+  const today = todayKey();
+  return (
+    <div className="flex items-end gap-2 h-24" aria-hidden="true">
+      {s.weekDays.map((day, i) => (
+        <div key={day.key} className="flex-1 h-full flex flex-col items-center justify-end gap-1.5">
+          <div
+            className={`w-full max-w-[2.25rem] rounded-md ${counts[i] ? "bg-primary" : "bg-muted"} transition-all duration-500`}
+            style={{ height: counts[i] ? `${Math.max(14, (counts[i] / max) * 72)}px` : "6px" }}
+          />
+          <span className={`text-xs ${day.key === today ? "text-foreground font-semibold" : day.future ? "text-muted-foreground/40" : "text-muted-foreground"}`}>
+            {"MTWTFSS"[i]}
+          </span>
         </div>
       ))}
     </div>
   );
 };
 
-// "3 of 5 this week · 4 week streak" in plain text.
-export const weeklyText = (trackers, setsById, target, showStreak = true) => {
-  const s = weekStreak(daysWithEntries(trackers, setsById), target);
-  const parts = [`${s.current} of ${target} this week`];
-  if (showStreak && s.streak) parts.push(`${s.streak} week streak`);
-  return { text: parts.join(" · "), met: s.metNow };
+// A goal as a small chip with a mini ring; the numbers are a tap away.
+export const GoalChip = ({ goal, trackers, setsById, onOpen }) => {
+  const p = goalProgress(goal, trackers, setsById);
+  return (
+    <button onClick={onOpen} className="inline-flex items-center gap-2 rounded-full bg-muted pl-1 pr-3 py-1 text-sm text-foreground active:scale-95 transition">
+      <Ring fraction={p.fraction} size={24} stroke={3.5} className={p.done ? "text-orange-500" : "text-primary"} />
+      <span className="truncate">{p.short}</span>
+    </button>
+  );
 };
 
-export const GoalLine = ({ goal, trackers, setsById, onOpen, showSubject = false }) => {
+// A goal as a roomy row on an activity's page.
+export const GoalRow = ({ goal, trackers, setsById, onOpen }) => {
   const p = goalProgress(goal, trackers, setsById);
-  const details = [p.from && !p.done ? `from ${p.from}` : null, p.next, p.pace].filter(Boolean);
   return (
-    <button onClick={onOpen} className="block w-full text-left">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className={`min-w-0 truncate ${p.done ? "text-primary font-medium" : "text-foreground"}`}>
-          {showSubject && <span className="text-muted-foreground">{p.subject} · </span>}
-          {p.title}
-        </span>
-        <span className="flex-shrink-0 text-xs tabular-nums text-muted-foreground">{p.done ? "done" : p.now}</span>
-      </div>
-      <div className="mt-1 h-1 rounded-full bg-muted overflow-hidden">
-        <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(p.fraction * 100)}%` }} />
-      </div>
-      {details.length > 0 && <p className="mt-1 text-[11px] text-muted-foreground">{details.join(" · ")}</p>}
+    <button onClick={onOpen} className="w-full flex items-center gap-4 py-2 text-left">
+      <Ring fraction={p.fraction} size={52} stroke={5} className={p.done ? "text-orange-500" : "text-primary"}>
+        <span className="text-xs font-semibold tabular-nums text-foreground">{Math.round(p.fraction * 100)}%</span>
+      </Ring>
+      <span className="min-w-0">
+        <span className="block text-base font-medium text-foreground truncate">{p.subject} · {p.target}</span>
+        <span className="block text-sm text-muted-foreground">{p.done ? "Done" : p.now}</span>
+      </span>
     </button>
   );
 };
@@ -81,25 +130,36 @@ export const trackerStatus = (exercise, sets) => {
   return { text: `Last ${ago(key)}${value}` };
 };
 
-// A tile: one activity (a tracker or a group), its status and its goals.
+// A tile: one activity (a tracker or a group). Name, one line, a ring for the
+// week, and its goals as chips. Tap anywhere to log.
 export const ActivityCard = ({ title, status, weekly, goals, trackers, setsById, onOpen, onOpenGoal, showStreaks }) => {
-  const week = weekly ? weeklyText(trackers, setsById, weekly, showStreaks) : null;
+  const week = weekly ? weekStreak(daysWithEntries(trackers, setsById), weekly) : null;
   return (
-    <div className="bg-card shadow rounded-2xl p-4 flex flex-col gap-3">
-      <button onClick={onOpen} className="text-left flex items-start justify-between gap-3 -m-1 p-1 rounded-xl active:bg-muted/60">
+    <div className="bg-card shadow rounded-3xl p-5 flex flex-col gap-4">
+      <button onClick={onOpen} className="text-left flex items-center justify-between gap-4 rounded-2xl active:scale-[0.99] transition">
         <span className="min-w-0">
-          <span className="block text-lg font-semibold text-foreground truncate">{title}</span>
-          <span className={`block text-sm ${status?.alert ? "text-destructive font-medium" : week?.met ? "text-primary" : "text-muted-foreground"}`}>
-            {status?.alert ? status.text : week ? week.text : status?.text}
-          </span>
+          <span className="block text-xl font-semibold text-foreground truncate">{title}</span>
+          <span className={`mt-0.5 block text-sm ${status?.alert ? "text-destructive font-medium" : "text-muted-foreground"}`}>{status?.text}</span>
+          {week && week.streak > 0 && showStreaks && (
+            <span className="mt-2 block">
+              <StreakPill trackers={trackers} setsById={setsById} goal={weekly} showStreak={showStreaks} />
+            </span>
+          )}
         </span>
-        <span className="flex-shrink-0 mt-1 rounded-full bg-primary px-3 py-1 text-sm font-medium text-primary-foreground">Log</span>
+        {week ? (
+          <Ring fraction={week.current / weekly} size={64} stroke={7} className={week.metNow ? "text-orange-500" : "text-primary"}>
+            <span className="text-sm font-semibold tabular-nums text-foreground">
+              {week.current}/{weekly}
+            </span>
+          </Ring>
+        ) : (
+          <span className="flex-shrink-0 h-12 w-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl leading-none">+</span>
+        )}
       </button>
-      {weekly > 0 && showStreaks && <WeekChart trackers={trackers} setsById={setsById} target={weekly} />}
       {goals.length > 0 && (
-        <div className="space-y-2.5 border-t border-border pt-3">
+        <div className="flex flex-wrap gap-2">
           {goals.map((goal) => (
-            <GoalLine key={goal.id} goal={goal} trackers={trackers} setsById={setsById} onOpen={() => onOpenGoal(goal)} showSubject={trackers.length > 1} />
+            <GoalChip key={goal.id} goal={goal} trackers={trackers} setsById={setsById} onOpen={() => onOpenGoal(goal)} />
           ))}
         </div>
       )}
@@ -160,9 +220,14 @@ export const QuickWorkoutSheet = ({ group, recent, onSave, onClose }) => {
           </div>
         </div>
         <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Note (optional)" aria-label="Note" className={field} />
-        <button type="submit" disabled={!what.trim()} className="w-full h-11 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-40">
-          Save
-        </button>
+        <div className="flex gap-2">
+          <button type="button" onClick={onClose} className="h-11 px-4 rounded-lg text-muted-foreground hover:bg-muted">
+            Cancel
+          </button>
+          <button type="submit" disabled={!what.trim()} className="flex-1 h-11 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-40">
+            Save
+          </button>
+        </div>
       </form>
     </Sheet>
   );

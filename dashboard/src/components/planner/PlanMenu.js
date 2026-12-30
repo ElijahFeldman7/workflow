@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import BottomSheet from "../BottomSheet";
 import { DoneBox } from "../InlineFields";
 import { TrashIcon } from "../Icons";
 import { WEEKDAY_LABELS } from "../../lib/calendar";
@@ -74,17 +75,8 @@ const PlanMenu = ({
     );
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Plan ${entry.title}`}
-        onClick={(event) => event.stopPropagation()}
-        className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto bg-card text-foreground rounded-t-xl sm:rounded-lg shadow-lg p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4"
-      >
+    <BottomSheet onClose={onClose} label={`Plan ${entry.title}`}>
+      <div className="px-4 sm:pt-4">
         <div className="flex items-center gap-2 pb-2 border-b border-border">
           {!fixed && (
             <DoneBox
@@ -274,7 +266,7 @@ const PlanMenu = ({
           )}
         </div>
       </div>
-    </div>
+    </BottomSheet>
   );
 };
 
