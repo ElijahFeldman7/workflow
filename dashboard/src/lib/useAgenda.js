@@ -50,6 +50,7 @@ export function routedWrites(workWrites, taskWrites) {
     isDone: send("isDone"),
     toggleDone: send("toggleDone"),
     patch: send("patch"),
+    rename: send("rename"),
     deleteItem: send("deleteItem"),
   };
 }

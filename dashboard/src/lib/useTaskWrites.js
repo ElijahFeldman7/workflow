@@ -2,8 +2,9 @@ import { useCallback, useState } from "react";
 import { ref, push, set, update, remove, child } from "firebase/database";
 import { database } from "../firebase";
 import { taskRecord } from "../constants/task";
+import { editChanges } from "./editParse";
 
-export function useTaskWrites(user, onError) {
+export function useTaskWrites(user, onError, memory = null) {
   const [pending, setPending] = useState(() => new Map());
   const tasksPath = user ? `users/${user.uid}/tasks` : null;
 
@@ -81,5 +82,16 @@ export function useTaskWrites(user, onError) {
     [user, tasksPath, fail]
   );
 
-  return { patch, isDone, toggleDone, deleteItem, addItem };
+  // To-dos have no class or type, so a new name can't set either.
+  const rename = useCallback(
+    async (task, text) => {
+      const { changes } = editChanges(task, text, { memory });
+      delete changes.type;
+      delete changes.spaceId;
+      if (Object.keys(changes).length) await patch(task, changes);
+    },
+    [memory, patch]
+  );
+
+  return { patch, isDone, toggleDone, deleteItem, addItem, rename };
 }

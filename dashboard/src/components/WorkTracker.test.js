@@ -149,6 +149,29 @@ test("renaming a row commits on Enter", () => {
   });
 });
 
+test("renaming reads new words and keeps what was already set", () => {
+  render(<WorkTracker user={user} />);
+  update.mockClear();
+
+  fireEvent.click(screen.getByText("Cell lab writeup"));
+  const input = screen.getByLabelText("Title");
+  fireEvent.change(input, {
+    target: { value: "Cell lab writeup tomorrow !!" },
+  });
+  fireEvent.keyDown(input, { key: "Enter" });
+
+  // Only the date and priority: "lab" was already in the name, and the title
+  // comes out as it was.
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(update.mock.calls[0][1]).toEqual({
+    priority: expect.any(String),
+    when: expect.objectContaining({
+      mode: "due",
+      date: addDaysKey(todayKey(), 1),
+    }),
+  });
+});
+
 test("clicking a row's pill filters by it, clicking again clears it", () => {
   render(<WorkTracker user={user} />);
   expect(screen.getByText("Activity Fair")).toBeInTheDocument();

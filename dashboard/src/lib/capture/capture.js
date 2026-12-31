@@ -107,6 +107,17 @@ function buildTitle(tokens, consumed, options = {}) {
     .trim();
 }
 
+// Drops anything read from words that were already in the name, so renaming
+// "Cell lab writeup" doesn't file it as a lab all over again.
+function onlyNewWords(candidates, tokens, existing) {
+  if (!existing) return candidates;
+  const before = tokenize(existing);
+  const had = ` ${words(before, 0, before.length).join(" ")} `;
+  return candidates.filter(
+    (span) => !had.includes(` ${words(tokens, span.from, span.to).join(" ")} `)
+  );
+}
+
 export function captureText(input, options = {}) {
   const spaces = options.spaces || [];
   const now = options.now || new Date();
@@ -121,6 +132,7 @@ export function captureText(input, options = {}) {
   };
 
   const tokens = tokenize(input);
+  const existing = options.existing || "";
 
   const candidates = [
     ...findSigils(tokens),
@@ -135,7 +147,7 @@ export function captureText(input, options = {}) {
     ...findSpaceMentions(tokens, ctx),
   ];
 
-  const selected = selectSpans(candidates);
+  const selected = selectSpans(onlyNewWords(candidates, tokens, existing));
 
   const strong = selected.filter((span) => span.confidence >= CONSUME_MIN);
   const consumableIndices = coveredIndices(
@@ -193,8 +205,13 @@ export function captureText(input, options = {}) {
     if (found[span.field] === undefined) found[span.field] = span;
   });
 
-  const title =
-    buildTitle(tokens, consumed) || buildTitle(tokens, consumed, { raw: true });
+  // An edited name is left as typed unless something was read out of it.
+  let title;
+  if (!existing)
+    title =
+      buildTitle(tokens, consumed) || buildTitle(tokens, consumed, { raw: true });
+  else if (consumed.size === 0) title = String(input).trim();
+  else title = buildTitle(tokens, consumed, { raw: true }) || existing;
 
   const confidence = {};
   const setField = (field, value, score) => {

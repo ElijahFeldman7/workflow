@@ -38,139 +38,122 @@ const MetaPill = ({ label, onClick, active, className, tag, muted }) => {
   );
 };
 
-const field =
-  "w-full mt-1 border border-border rounded px-2 py-1 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40";
-const fieldLabel = "text-xs text-muted-foreground";
+const pill =
+  "h-7 rounded-full border border-border bg-transparent px-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring/40";
+const input = `${pill} text-foreground dark:[color-scheme:dark]`;
+// A pill that reads as an empty slot until something is picked.
+const PillSelect = ({ label, value, options, onChange }) => (
+  <Dropdown
+    label={label}
+    value={value}
+    onChange={onChange}
+    options={options}
+    className={`${pill} ${value ? "text-foreground" : "text-muted-foreground"}`}
+  />
+);
 
-const DetailsStrip = ({ item, spaces, onPatch, onClose }) => (
-  <div className="px-3 py-3 mb-1 bg-muted/40 rounded-md">
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-      <div>
-        <label className={fieldLabel}>Class</label>
-        <Dropdown
-          label="Class"
-          value={item.spaceId}
-          onChange={(spaceId) => onPatch({ spaceId })}
-          options={[{ value: "", label: "None" }, ...spaces.map((space) => ({ value: space.id, label: space.name }))]}
-          className={`${field} flex`}
-        />
-      </div>
+const DetailsStrip = ({ item, spaces, onPatch, onClose, indent }) => {
+  const event = item.when.mode === "event";
+  const setWhen = (changes) => onPatch({ when: { ...item.when, ...changes } });
 
-      <div>
-        <label className={fieldLabel}>Type</label>
-        <Dropdown
-          label="Type"
-          value={item.type}
-          onChange={(type) => onPatch({ type })}
-          options={[{ value: "", label: "None" }, ...WORK_TYPES.map((type) => ({ value: type.id, label: type.label }))]}
-          className={`${field} flex`}
-        />
-      </div>
-
-      <div>
-        <label className={fieldLabel}>Priority</label>
-        <Dropdown
+  return (
+    <div className={`pb-3 space-y-1.5 ${indent}`}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {item.source !== "task" && (
+          <>
+            <PillSelect
+              label="Class"
+              value={item.spaceId}
+              onChange={(spaceId) => onPatch({ spaceId })}
+              options={[{ value: "", label: "Class" }, ...spaces.map((space) => ({ value: space.id, label: space.name }))]}
+            />
+            <PillSelect
+              label="Type"
+              value={item.type}
+              onChange={(type) => onPatch({ type })}
+              options={[{ value: "", label: "Type" }, ...WORK_TYPES.map((type) => ({ value: type.id, label: type.label }))]}
+            />
+          </>
+        )}
+        <PillSelect
           label="Priority"
           value={item.priority}
           onChange={(priority) => onPatch({ priority })}
           options={PRIORITIES.map((priority) => ({ value: priority.id, label: priority.label }))}
-          className={`${field} flex`}
         />
-      </div>
-
-      <div>
-        <label className={fieldLabel}>Kind</label>
-        <Dropdown
+        <PillSelect
           label="Deadline or event"
           value={item.when.mode}
-          onChange={(mode) => onPatch({ when: { ...item.when, mode } })}
+          onChange={(mode) => setWhen({ mode })}
           options={MODES.map((mode) => ({ value: mode.id, label: mode.id === "due" ? "Due date" : "Event" }))}
-          className={`${field} flex`}
         />
-      </div>
-
-      <div>
-        <label className={fieldLabel}>
-          {item.when.mode === "event" ? "Starts" : "Time"}
-        </label>
+        <input
+          type="date"
+          value={item.when.date}
+          onChange={(e) => setWhen({ date: e.target.value })}
+          className={input}
+          aria-label="Date"
+        />
         <input
           type="time"
           value={item.when.time}
-          onChange={(e) =>
-            onPatch({ when: { ...item.when, time: e.target.value } })
-          }
-          className={`${field} dark:[color-scheme:dark]`}
+          onChange={(e) => setWhen({ time: e.target.value })}
+          className={input}
           aria-label="Start time"
         />
-      </div>
-
-      {item.when.mode === "event" && (
-        <>
-          <div>
-            <label className={fieldLabel}>Ends</label>
+        {event && (
+          <>
+            <span className="text-xs text-muted-foreground">to</span>
             <input
               type="time"
               value={item.when.endTime}
-              onChange={(e) =>
-                onPatch({ when: { ...item.when, endTime: e.target.value } })
-              }
-              className={`${field} dark:[color-scheme:dark]`}
+              onChange={(e) => setWhen({ endTime: e.target.value })}
+              className={input}
               aria-label="End time"
             />
-          </div>
-          <div>
-            <label className={fieldLabel}>Location</label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={item.location}
-                onChange={(e) => onPatch({ location: e.target.value })}
-                className={field}
-                aria-label="Location"
-              />
-              {firstLink(item.location) && (
-                <a
-                  href={firstLink(item.location)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Open location link"
-                  title={firstLink(item.location)}
-                  className="flex-shrink-0 p-1.5 rounded text-primary hover:bg-muted"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                </a>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
-      <div
-        className={item.when.mode === "event" ? "sm:col-span-4" : "sm:col-span-3"}
-      >
-        <label className={fieldLabel}>Notes</label>
-        <textarea
-          value={item.notes}
-          onChange={(e) => onPatch({ notes: e.target.value })}
-          rows={2}
-          className={`${field} resize-none`}
-          aria-label="Notes"
-        />
+            <input
+              type="text"
+              value={item.location}
+              onChange={(e) => onPatch({ location: e.target.value })}
+              placeholder="Location"
+              className={input}
+              aria-label="Location"
+            />
+            {firstLink(item.location) && (
+              <a
+                href={firstLink(item.location)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open location link"
+                title={firstLink(item.location)}
+                className="flex-shrink-0 p-1.5 rounded text-primary hover:bg-muted"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </a>
+            )}
+          </>
+        )}
+        <button
+          onClick={onClose}
+          className="ml-auto text-xs text-muted-foreground hover:text-foreground px-1.5 py-1 rounded"
+        >
+          close
+        </button>
       </div>
-    </div>
 
-    <div className="flex justify-end mt-2">
-      <button
-        onClick={onClose}
-        className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded"
-      >
-        close
-      </button>
+      <textarea
+        value={item.notes}
+        onChange={(e) => onPatch({ notes: e.target.value })}
+        rows={1}
+        placeholder="Notes"
+        className="block w-full border border-border rounded-md px-2.5 py-1.5 text-xs bg-transparent text-foreground resize-none focus:outline-none focus:ring-2 focus:ring-ring/40"
+        aria-label="Notes"
+      />
     </div>
-  </div>
-);
+  );
+};
 
 const RowActions = ({ item, expanded, onExpand, onDelete }) => (
   <span className="flex gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -203,6 +186,7 @@ const WorkList = ({
   isDone,
   onToggleDone,
   onPatch,
+  onRename,
   onDelete,
   expandedId,
   onExpand,
@@ -267,7 +251,7 @@ const WorkList = ({
   const title = (item) => (
     <InlineText
       value={item.title}
-      onChange={(next) => onPatch(item, { title: next })}
+      onChange={(next) => onRename(item, next)}
       label="Title"
       className={
         isDone(item) ? "line-through text-muted-foreground" : "text-foreground"
@@ -289,9 +273,18 @@ const WorkList = ({
     />
   );
 
+  // Starts where the row's name starts: past the checkbox, and the class dot.
+  const indentFor = (item) => {
+    if (prefs.table) return "pl-7 pt-2";
+    return prefs.colors && spaceById.get(item.spaceId)
+      ? "pl-[3.75rem]"
+      : "pl-[2.125rem]";
+  };
+
   const details = (item) =>
     expandedId === item.id && (
       <DetailsStrip
+        indent={indentFor(item)}
         item={item}
         spaces={spaces}
         onPatch={(changes) => onPatch(item, changes)}
@@ -377,7 +370,7 @@ const WorkList = ({
                   </tr>
                   {expandedId === item.id && (
                     <tr>
-                      <td colSpan={7} className="pb-1">
+                      <td colSpan={7}>
                         {details(item)}
                       </td>
                     </tr>

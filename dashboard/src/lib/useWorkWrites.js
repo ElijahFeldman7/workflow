@@ -3,8 +3,9 @@ import { ref, push, set, update, remove, child } from "firebase/database";
 import { database } from "../firebase";
 import { PALETTE_KEYS } from "../constants/work";
 import { spaceKey } from "./spaceNames";
+import { editChanges } from "./editParse";
 
-export function useWorkWrites(user, spaces, onError) {
+export function useWorkWrites(user, spaces, onError, memory = null) {
   const [pending, setPending] = useState(() => new Map());
 
   const itemsPath = user ? `users/${user.uid}/work` : null;
@@ -127,5 +128,23 @@ export function useWorkWrites(user, spaces, onError) {
     [user, itemsPath, createSpace, fail]
   );
 
-  return { patch, isDone, toggleDone, deleteItem, addItem };
+  const rename = useCallback(
+    async (item, text) => {
+      if (!user) return;
+      const { changes, newSpaceName } = editChanges(item, text, {
+        spaces,
+        memory,
+      });
+      try {
+        if (newSpaceName) changes.spaceId = await createSpace(newSpaceName);
+      } catch (err) {
+        fail(err, "Failed to save");
+        return;
+      }
+      if (Object.keys(changes).length) await patch(item, changes);
+    },
+    [user, spaces, memory, createSpace, patch, fail]
+  );
+
+  return { patch, isDone, toggleDone, deleteItem, addItem, rename };
 }

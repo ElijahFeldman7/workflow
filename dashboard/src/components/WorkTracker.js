@@ -26,11 +26,8 @@ const WorkTracker = ({ user }) => {
     useWorkData(user);
   const [prefs] = useWorkPrefs();
   const { memory, learn } = useCaptureMemory(user);
-  const { patch, isDone, toggleDone, deleteItem, addItem } = useWorkWrites(
-    user,
-    activeSpaces,
-    setError
-  );
+  const { patch, isDone, toggleDone, deleteItem, addItem, rename } =
+    useWorkWrites(user, activeSpaces, setError, memory);
 
   const [expandedId, setExpandedId] = useState(null);
   const [filters, setFilters] = useState({
@@ -305,6 +302,7 @@ const WorkTracker = ({ user }) => {
             isDone={isDone}
             onToggleDone={toggleDone}
             onPatch={patch}
+            onRename={rename}
             onDelete={deleteItem}
             expandedId={expandedId}
             onExpand={setExpandedId}

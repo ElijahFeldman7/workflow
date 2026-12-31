@@ -50,11 +50,11 @@ const CalendarView = ({ user }) => {
   const [sources, setSources] = useState(SOURCES.map((entry) => entry.id));
   const [prefs, setPref] = useWorkPrefs();
   const { memory, learn } = useCaptureMemory(user);
-  const workWrites = useWorkWrites(user, activeSpaces, setError);
-  const taskWrites = useTaskWrites(user, setError);
+  const workWrites = useWorkWrites(user, activeSpaces, setError, memory);
+  const taskWrites = useTaskWrites(user, setError, memory);
   const { addItem } = workWrites;
 
-  const { isDone, toggleDone, patch, deleteItem } = routedWrites(
+  const { isDone, toggleDone, patch, rename, deleteItem } = routedWrites(
     workWrites,
     taskWrites
   );
@@ -501,6 +501,7 @@ const CalendarView = ({ user }) => {
                 isDone={isDone}
                 onToggleDone={toggleDone}
                 onPatch={patch}
+                onRename={rename}
                 onDelete={deleteItem}
                 expandedId={expandedId}
                 onExpand={setExpandedId}
