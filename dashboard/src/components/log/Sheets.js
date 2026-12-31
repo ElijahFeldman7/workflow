@@ -97,17 +97,23 @@ export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
     if (autoFocus) input.current?.focus();
   }, [autoFocus]);
 
-  const guessedDistance = /run|jog|walk|bike|cycl|swim|row|hike|mile|5k|10k/i.test(name);
+  // "Workout: pushups" puts it in a group, made if there isn't one yet.
+  const grouped = /^([^:]+):\s*(.*)$/.exec(name);
+  const group = grouped ? grouped[1].trim() : "";
+  const own = (grouped ? grouped[2] : name).trim();
+
+  const guessedDistance = /run|jog|walk|bike|cycl|swim|row|hike|mile|5k|10k/i.test(own);
   const withDistance = kind === "time" && (distance || (guessedDistance && distance !== "off"));
 
   const submit = (event) => {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!own) return;
     const chosen =
       better ||
-      (kind === "time" ? (withDistance ? "less" : guessBetter(name)) : kind === "scale" ? "none" : "more");
+      (kind === "time" ? (withDistance ? "less" : guessBetter(own)) : kind === "scale" ? "none" : "more");
     onAdd({
-      name: name.trim(),
+      name: own,
+      ...(group ? { group } : {}),
       kind,
       better: chosen,
       fields: withDistance ? [newField("distance")] : [],
@@ -124,7 +130,7 @@ export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
         ref={input}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        placeholder="Pushups, run, headache…"
+        placeholder="Pushups, or Workout: pushups"
         aria-label="Exercise name"
         className={field}
       />
@@ -136,12 +142,12 @@ export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
         </label>
       )}
       {kind === "time" && !withDistance && (
-        <BetterToggle kind="time" value={better || guessBetter(name)} onChange={setBetter} />
+        <BetterToggle kind="time" value={better || guessBetter(own)} onChange={setBetter} />
       )}
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={!name.trim()}
+          disabled={!own}
           className="flex-1 h-11 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-40"
         >
           Add
@@ -156,7 +162,7 @@ export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
   );
 };
 
-export const EditSetSheet = ({ exercise, set, onSave, onDelete, onClose }) => {
+export const EditSet = ({ exercise, set, onSave, onDelete }) => {
   const timed = exercise.kind === "time";
   const [text, setText] = useState(timed ? formatDuration(set.value) : String(set.value));
   const [extras, setExtras] = useState(set.x || {});
@@ -178,7 +184,8 @@ export const EditSetSheet = ({ exercise, set, onSave, onDelete, onClose }) => {
   });
 
   return (
-    <Sheet title={`${exercise.name} · ${when}`} onClose={onClose}>
+    <>
+      <p className="mb-3 text-sm text-muted-foreground">{when}</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -222,7 +229,7 @@ export const EditSetSheet = ({ exercise, set, onSave, onDelete, onClose }) => {
           </button>
         </div>
       </form>
-    </Sheet>
+    </>
   );
 };
 
@@ -332,81 +339,27 @@ const fieldSummary = (f) =>
     ? f.options.join(", ")
     : { scale: "1–10", check: "yes/no", note: "text", number: f.unit || "number" }[f.type] || "";
 
-const GroupPicker = ({ value, groups, onChange }) => {
-  const [typing, setTyping] = useState(false);
-  const [text, setText] = useState("");
-  const pill = (on) =>
-    `px-3 py-1.5 rounded-full text-sm ${on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`;
-  const all = Array.from(new Set([...groups, ...(value ? [value] : [])]));
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <button type="button" onClick={() => onChange("")} aria-pressed={!value} className={pill(!value)}>
-        None
-      </button>
-      {all.map((group) => (
-        <button key={group} type="button" onClick={() => onChange(group)} aria-pressed={value === group} className={pill(value === group)}>
-          {group}
-        </button>
-      ))}
-      {typing ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (text.trim()) onChange(text.trim());
-            setTyping(false);
-            setText("");
-          }}
-        >
-          <input
-            autoFocus
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onBlur={() => {
-              if (text.trim()) onChange(text.trim());
-              setTyping(false);
-              setText("");
-            }}
-            placeholder="Workout"
-            aria-label="New group name"
-            className="w-28 rounded-full border border-border bg-background px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-          />
-        </form>
-      ) : (
-        <button type="button" onClick={() => setTyping(true)} className={pill(false)}>
-          + new
-        </button>
-      )}
-    </div>
-  );
-};
-
-export const ExerciseSheet = ({ exercise, groups = [], onGroup, onRename, onBetter, onWeekly, onOngoing, onExport, onAddField, onPatchField, onRemoveField, onArchive, onDelete, onClose }) => {
+export const ExerciseSettings = ({ exercise, onRename, onBetter, onWeekly, onOngoing, onExport, onAddField, onPatchField, onRemoveField, onDelete, onMakeGroup }) => {
   const [name, setName] = useState(exercise.name);
-  const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(null);
 
   return (
-    <Sheet title={exercise.name} onClose={onClose}>
-      <div className="space-y-5">
+    <div className="space-y-5">
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (name.trim() && name.trim() !== exercise.name) onRename(name.trim());
+            event.currentTarget.querySelector("input").blur();
           }}
-          className="flex gap-2"
         >
-          <input value={name} onChange={(event) => setName(event.target.value)} aria-label="Name" className={field} />
-          <button type="submit" className="px-4 rounded-lg bg-muted text-foreground font-medium">
-            Save
-          </button>
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={() => name.trim() && name.trim() !== exercise.name && onRename(name.trim())}
+            enterKeyHint="done"
+            aria-label="Name"
+            className="w-full border-b border-border bg-transparent py-2 text-base text-foreground focus:border-primary focus:outline-none"
+          />
         </form>
-
-        {onGroup && (
-          <div>
-            <p className="text-xs text-muted-foreground mb-1.5">Group (log them together, e.g. Workout)</p>
-            <GroupPicker value={exercise.group} groups={groups} onChange={onGroup} />
-          </div>
-        )}
 
         {exercise.kind !== "check" && (
           <div>
@@ -418,7 +371,7 @@ export const ExerciseSheet = ({ exercise, groups = [], onGroup, onRename, onBett
         <div>
           <p className="text-xs text-muted-foreground mb-1.5">Extra fields when logging</p>
           <ul className="space-y-1">
-            {exercise.fields.map((f) =>
+            {exercise.fields.filter((f) => !f.virtual).map((f) =>
               editing === f.id ? (
                 <li key={f.id}>
                   <FieldEditor
@@ -451,7 +404,7 @@ export const ExerciseSheet = ({ exercise, groups = [], onGroup, onRename, onBett
               kind={exercise.kind}
               onCancel={() => setEditing(null)}
               onSave={(next) => {
-                onAddField({ ...next, order: exercise.fields.length });
+                onAddField({ ...next, order: exercise.fields.filter((f) => !f.virtual).length });
                 setEditing(null);
               }}
             />
@@ -472,10 +425,10 @@ export const ExerciseSheet = ({ exercise, groups = [], onGroup, onRename, onBett
         {onOngoing && (
           <label className="flex items-center justify-between gap-3">
             <span>
-              <span className="block text-sm text-foreground">Can be ongoing</span>
-              <span className="block text-xs text-muted-foreground">Log when it starts, tap “ended” later (headaches)</span>
+              <span className="block text-sm text-foreground">Start / stop</span>
+              <span className="block text-xs text-muted-foreground">Start it, then stop it when it ends</span>
             </span>
-            <Switch on={exercise.ongoing} label="Can be ongoing" onClick={() => onOngoing(!exercise.ongoing)} />
+            <Switch on={exercise.ongoing} label="Start / stop" onClick={() => onOngoing(!exercise.ongoing)} />
           </label>
         )}
 
@@ -485,21 +438,18 @@ export const ExerciseSheet = ({ exercise, groups = [], onGroup, onRename, onBett
           </button>
         )}
 
-        <div className="flex items-center justify-between pt-3 border-t border-border">
-          <button onClick={onArchive} className="text-sm text-muted-foreground hover:text-foreground py-2">
-            Hide from list
+        {onMakeGroup && (
+          <button type="button" onClick={onMakeGroup} className="block text-sm font-medium text-primary hover:underline">
+            Make it a workout group
           </button>
-          {confirming ? (
-            <button onClick={onDelete} className="text-sm font-medium text-destructive py-2">
-              Delete it and everything logged
-            </button>
-          ) : (
-            <button onClick={() => setConfirming(true)} className="text-sm text-destructive py-2">
-              Delete…
-            </button>
-          )}
+        )}
+
+        <div className="pt-3 border-t border-border">
+          <button type="button" onClick={onDelete} className="text-sm text-destructive py-2">
+            Delete
+          </button>
+          <p className="text-xs text-muted-foreground">You can restore it from Recently deleted in Log options.</p>
         </div>
-      </div>
-    </Sheet>
+    </div>
   );
 };

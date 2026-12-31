@@ -1,8 +1,7 @@
-import React, { useState } from "react";
+import React from "react";
 import { daysWithEntries, goalProgress, weekStreak } from "../../lib/logStats";
 import { dateKeyOf, formatSpan, formatValue, lastSet, openEntry } from "../../lib/log";
 import { todayKey, fromDateKey } from "../../constants/work";
-import { Sheet } from "./Sheets";
 
 const ago = (key, today = todayKey()) => {
   const days = Math.round((fromDateKey(today) - fromDateKey(key)) / 86400000);
@@ -164,71 +163,5 @@ export const ActivityCard = ({ title, status, weekly, goals, trackers, setsById,
         </div>
       )}
     </div>
-  );
-};
-
-const field =
-  "w-full rounded-lg border border-border bg-background text-foreground px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-ring";
-
-// Log a workout that isn't one of your exercises: wrestling practice, a hike.
-export const QuickWorkoutSheet = ({ group, recent, onSave, onClose }) => {
-  const [what, setWhat] = useState(recent[0] || "");
-  const [minutes, setMinutes] = useState(0);
-  const [custom, setCustom] = useState("");
-  const [note, setNote] = useState("");
-  const pill = (on) => `px-3 py-1.5 rounded-full text-sm ${on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`;
-  const mins = custom ? Number(custom) || 0 : minutes;
-
-  return (
-    <Sheet title={`Log a ${group.toLowerCase()}`} onClose={onClose}>
-      <form
-        className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!what.trim()) return;
-          onSave({ what: what.trim(), minutes: mins, note: note.trim() });
-        }}
-      >
-        <div>
-          <input autoFocus value={what} onChange={(event) => setWhat(event.target.value)} placeholder="Wrestling practice, hike…" aria-label="What" className={field} />
-          {recent.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {recent.map((name) => (
-                <button key={name} type="button" onClick={() => setWhat(name)} className={pill(what === name)}>
-                  {name}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <div>
-          <p className="text-xs text-muted-foreground mb-1.5">How long (optional)</p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[30, 60, 90, 120].map((n) => (
-              <button key={n} type="button" onClick={() => { setCustom(""); setMinutes(minutes === n ? 0 : n); }} className={pill(!custom && minutes === n)}>
-                {n < 60 ? `${n}m` : `${n / 60}h`}
-              </button>
-            ))}
-            <input
-              value={custom}
-              onChange={(event) => setCustom(event.target.value.replace(/\D/g, ""))}
-              inputMode="numeric"
-              placeholder="min"
-              aria-label="Minutes"
-              className="w-20 rounded-full border border-border bg-background px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-            />
-          </div>
-        </div>
-        <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={2} placeholder="Note (optional)" aria-label="Note" className={field} />
-        <div className="flex gap-2">
-          <button type="button" onClick={onClose} className="h-11 px-4 rounded-lg text-muted-foreground hover:bg-muted">
-            Cancel
-          </button>
-          <button type="submit" disabled={!what.trim()} className="flex-1 h-11 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-40">
-            Save
-          </button>
-        </div>
-      </form>
-    </Sheet>
   );
 };

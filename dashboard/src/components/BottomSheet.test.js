@@ -81,3 +81,46 @@ test("Escape and tapping outside close it", () => {
   expect(onClose).toHaveBeenCalledTimes(1);
   fireEvent.click(panel.parentElement);
 });
+
+const mouseDrag = (panel, from, to) => {
+  fireEvent.mouseDown(panel.querySelector("[data-sheet-handle]"), { button: 0, clientY: from });
+  fireEvent.mouseMove(window, { clientY: to });
+  fireEvent.mouseUp(window);
+};
+
+test("a mouse drags it closed by the handle", () => {
+  const { panel, onClose } = setup();
+  mouseDrag(panel, 100, 300);
+  act(() => jest.advanceTimersByTime(300));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("a mouse drag let go outside the sheet springs back, not closes", () => {
+  const { panel, onClose } = setup();
+  const now = Date.now();
+  jest.setSystemTime(now);
+  fireEvent.mouseDown(panel.querySelector("[data-sheet-handle]"), { button: 0, clientY: 100 });
+  fireEvent.mouseMove(window, { clientY: 130 });
+  jest.setSystemTime(now + 500);
+  fireEvent.mouseUp(window);
+  // The browser then reports a click on the backdrop.
+  fireEvent.click(panel.parentElement);
+  act(() => jest.advanceTimersByTime(300));
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("flicking back up keeps it open", () => {
+  const { panel, onClose } = setup();
+  const handle = panel.querySelector("[data-sheet-handle]");
+  const now = Date.now();
+  jest.setSystemTime(now);
+  fireEvent.touchStart(handle, { touches: [{ clientY: 100 }] });
+  fireEvent.touchMove(handle, { touches: [{ clientY: 400 }] });
+  jest.setSystemTime(now + 500);
+  fireEvent.touchMove(handle, { touches: [{ clientY: 380 }] });
+  jest.setSystemTime(now + 540);
+  fireEvent.touchMove(handle, { touches: [{ clientY: 250 }] });
+  fireEvent.touchEnd(handle);
+  act(() => jest.advanceTimersByTime(300));
+  expect(onClose).not.toHaveBeenCalled();
+});

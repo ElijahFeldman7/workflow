@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ref, push, set, update, remove, get } from "firebase/database";
 import { database } from "../firebase";
-import { dateKeyOf, habitsToCopy, noonOf, normalizeExercise, normalizeSets, sortExercises } from "./log";
+import { dateKeyOf, habitsToCopy, noonOf, normalizeExercise, normalizeSets, planFold, sortExercises } from "./log";
 import { normalizeGoal } from "./logStats";
 import { useCachedValue } from "./useCachedValue";
+import { readWorkout } from "./workout";
 
 export function useLog(user) {
   const uid = user?.uid;
@@ -45,12 +46,16 @@ export function useLog(user) {
     [rawGoals]
   );
 
-  // Settings per group, keyed by lower-cased name: { weekly }.
+  // Settings per group, keyed by lower-cased name: { name?, weekly, ...workout }.
+  // A stored name keeps a group on the Log even with nothing in it.
   const groupSettings = useMemo(() => {
     const out = {};
     for (const [key, raw] of Object.entries(rawGroups || {})) {
       const weekly = Number(raw && raw.weekly);
-      out[key] = { weekly: Number.isInteger(weekly) && weekly >= 1 && weekly <= 7 ? weekly : 0 };
+      out[key] = { weekly: Number.isInteger(weekly) && weekly >= 1 && weekly <= 7 ? weekly : 0, ...readWorkout(raw) };
+      if (typeof raw?.name === "string" && raw.name.trim()) out[key].name = raw.name.trim();
+      // In Recently deleted: `gone` is what went with it.
+      if (raw?.deleted) Object.assign(out[key], { deleted: true, gone: Object.keys(raw.gone || {}) });
     }
     return out;
   }, [rawGroups]);
@@ -65,7 +70,7 @@ export function useLog(user) {
   );
 
   const addExercise = useCallback(
-    async ({ name, kind, better, fields = [], group = "", hidden = false }) => {
+    async ({ name, kind, better, fields = [], group = "", hidden = false, library = "", autoGrouped = false }) => {
       const node = push(ref(database, `users/${uid}/exercises`));
       const fieldMap = {};
       fields.forEach(({ id, ...field }, order) => {
@@ -74,6 +79,8 @@ export function useLog(user) {
       const record = { name: name.trim(), kind, better, createdAt: Date.now(), fields: fieldMap };
       if (group) record.group = group;
       if (hidden) record.hidden = true;
+      if (library) record.library = library;
+      if (autoGrouped) record.autoGrouped = true;
       await run(set(node, record));
       return node.key;
     },
@@ -158,6 +165,16 @@ export function useLog(user) {
     [uid, run]
   );
 
+  const patchGroup = useCallback(
+    (name, changes) => run(update(ref(database, `users/${uid}/logGroups/${groupKey(name)}`), changes)),
+    [uid, run]
+  );
+
+  const deleteGroup = useCallback(
+    (name) => run(remove(ref(database, `users/${uid}/logGroups/${groupKey(name)}`))),
+    [uid, run]
+  );
+
   const addGoal = useCallback(
     (goal) => run(set(push(ref(database, `users/${uid}/goals`)), { ...goal, createdAt: Date.now() })),
     [uid, run]
@@ -178,6 +195,21 @@ export function useLog(user) {
       run(update(ref(database, `users/${uid}/sets/${exerciseId}/${setId}`), { end })),
     [uid, run]
   );
+
+  // Move anything still under the old "Other" into ordinary logs, once.
+  const folding = useRef(false);
+  useEffect(() => {
+    if (!synced || folding.current) return;
+    const writes = planFold(allExercises, setsById, () => push(ref(database, `users/${uid}/exercises`)).key);
+    if (!Object.keys(writes).length) return;
+    folding.current = true;
+    run(update(ref(database, `users/${uid}`), writes)).then(
+      () => {
+        folding.current = false;
+      },
+      () => {} // The error is shown; don't retry in a loop.
+    );
+  }, [synced, allExercises, setsById, uid, run]);
 
   // Copy the old Habits tab into Log: a yes/no tracker per habit in a "Habits"
   // group, one entry per ticked day. Running it again only adds what's missing.
@@ -213,6 +245,8 @@ export function useLog(user) {
     groupSettings,
     groupKey,
     setGroupWeekly,
+    patchGroup,
+    deleteGroup,
     addGoal,
     patchGoal,
     deleteGoal,

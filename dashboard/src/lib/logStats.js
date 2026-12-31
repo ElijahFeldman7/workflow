@@ -28,6 +28,19 @@ export const daysWithEntries = (trackers, setsById) => {
   return days;
 };
 
+// The longest run of days in a row, for trackers without a weekly goal.
+export function bestDayStreak(days) {
+  let best = 0;
+  let run = 0;
+  let previous = null;
+  for (const key of Array.from(days).sort()) {
+    run = previous && addDaysKey(previous, 1) === key ? run + 1 : 1;
+    best = Math.max(best, run);
+    previous = key;
+  }
+  return best;
+}
+
 // "Hit `goal` days in a week" streak. The current week never breaks it: it
 // counts once it's hit, and otherwise shows as in progress.
 export function weekStreak(days, goal, today = todayKey()) {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 const buzz = () => navigator.vibrate?.(8);
 
-// Count reps as you go: tap the big number, or the buttons, then "Done set".
+// Count reps as you go: tap the big number, or the buttons, then "Done".
 // Keyboard: space or up +1, down -1, digits type a number, enter saves.
 const Counter = ({ value, onChange, onDone, best, children }) => {
   const [typing, setTyping] = useState(false);
@@ -114,11 +114,8 @@ const Counter = ({ value, onChange, onDone, best, children }) => {
         disabled={value === 0}
         className="mt-6 w-full max-w-xs h-14 rounded-xl bg-primary text-primary-foreground text-lg font-semibold disabled:opacity-30 active:scale-[0.98] transition"
       >
-        Done set
+        Done
       </button>
-      <p className="hidden lg:block mt-3 text-xs text-muted-foreground/70">
-        space +1 · type a number · enter saves
-      </p>
     </div>
   );
 };

@@ -4,7 +4,7 @@ const saveButton =
   "mt-6 w-full max-w-xs h-14 rounded-xl bg-primary text-primary-foreground text-lg font-semibold disabled:opacity-30 active:scale-[0.98] transition";
 
 // 1-10: tap a number, then save (so extra fields can be filled in first).
-export const ScaleEntry = ({ value, onChange, onDone, children }) => {
+export const ScaleEntry = ({ value, onChange, onDone, action = "Save", children }) => {
   useEffect(() => {
     const onKey = (event) => {
       if (event.target.closest?.("input, textarea, select, [role=dialog]")) return;
@@ -43,7 +43,7 @@ export const ScaleEntry = ({ value, onChange, onDone, children }) => {
       </div>
       {children && <div className="mt-5 w-full">{children}</div>}
       <button onClick={onDone} disabled={!value} className={saveButton}>
-        Save
+        {action}
       </button>
     </div>
   );

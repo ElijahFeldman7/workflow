@@ -3,8 +3,13 @@ import { render, screen, fireEvent, waitFor, act, within } from "@testing-librar
 import Log from "./Log";
 import { useLog } from "../lib/useLog";
 import { normalizeExercise } from "../lib/log";
+import { resetExercises } from "../lib/exerciseDb";
 
 jest.mock("../lib/useLog", () => ({ useLog: jest.fn() }));
+jest.mock("../lib/capture/embed", () => ({
+  ...jest.requireActual("../lib/capture/embed"),
+  loadNeuralEncoder: jest.fn(() => Promise.reject(new Error("offline"))),
+}));
 
 const user = { uid: "u1" };
 const pushups = normalizeExercise("p", { name: "Pushups", kind: "count", createdAt: 1 });
@@ -27,6 +32,11 @@ const headache = normalizeExercise("h", {
   },
 });
 const inWorkout = (exercise) => ({ ...exercise, group: "Workout" });
+// A workout group with every extra switched off.
+const plain = { sets: 0, weight: "", timer: false, rest: 0, pace: false, weekly: 0 };
+const option = (name) => within(screen.getByRole("group", { name: "Your exercises" })).getByRole("button", { name: new RegExp(`^${name}`) });
+const upNext = () => within(screen.getByRole("group", { name: "Up next" }));
+const pinned = () => within(screen.getByRole("region", { name: "Current exercise" }));
 
 const mockLog = (overrides = {}) => {
   const log = {
@@ -43,6 +53,8 @@ const mockLog = (overrides = {}) => {
     groupSettings: {},
     groupKey: (name) => name.toLowerCase(),
     setGroupWeekly: jest.fn(),
+    patchGroup: jest.fn(),
+    deleteGroup: jest.fn(),
     addGoal: jest.fn(),
     patchGoal: jest.fn(),
     deleteGoal: jest.fn(),
@@ -87,6 +99,17 @@ describe("cards and quick logging", () => {
     );
   });
 
+  test("\"Group: name\" adds it into that group", async () => {
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New" }));
+    fireEvent.change(screen.getByLabelText("Exercise name"), { target: { value: "workout: Situps" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    });
+    expect(log.addExercise).toHaveBeenCalledWith({ name: "Situps", group: "Workout", kind: "count", better: "more", fields: [] });
+  });
+
   test("one card per activity; a group is one card, its exercises are inside", () => {
     mockLog({ exercises: [inWorkout(pushups), inWorkout(run), headache] });
     render(<Log user={user} />);
@@ -118,7 +141,7 @@ describe("cards and quick logging", () => {
     fireEvent.click(big());
     fireEvent.click(sheet().getByRole("button", { name: "Plus five" }));
     expect(big()).toHaveTextContent("7");
-    await save("Done set");
+    await save("Done");
     expect(log.logSet).toHaveBeenCalledWith("p", 7, expect.any(Number), {});
     expect(big()).toHaveTextContent("0");
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
@@ -130,7 +153,7 @@ describe("cards and quick logging", () => {
     render(<Log user={user} />);
     tap("Pushups");
     fireEvent.click(sheet().getByRole("button", { name: "Plus five" }));
-    await save("Done set");
+    await save("Done");
     expect(await screen.findByRole("status")).toHaveTextContent(/^New best: 5 \(was 2\)/);
   });
 
@@ -171,10 +194,10 @@ describe("cards and quick logging", () => {
     const log = mockLog({ exercises: [pushups] });
     render(<Log user={user} />);
     tap("Pushups");
-    fireEvent.click(sheet().getByRole("button", { name: "now · log earlier?" }));
+    fireEvent.click(sheet().getByRole("button", { name: "log earlier?" }));
     fireEvent.click(sheet().getByRole("button", { name: "1h ago" }));
     fireEvent.click(sheet().getByRole("button", { name: "Plus five" }));
-    await save("Done set");
+    await save("Done");
     expect(Math.abs(Date.now() - 3600000 - log.logSet.mock.calls[0][2])).toBeLessThan(5000);
   });
 
@@ -184,32 +207,33 @@ describe("cards and quick logging", () => {
     render(<Log user={user} />);
     expect(screen.getByText("Ongoing 1h 20m")).toBeInTheDocument();
     tap("Headache");
-    fireEvent.click(screen.getByRole("button", { name: "History and settings" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ended" }));
-    expect(log.endEntry).toHaveBeenCalledWith("h", "a");
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(log.endEntry).toHaveBeenCalledWith("h", "a", expect.any(Number));
   });
 });
 
 describe("details and settings", () => {
-  const openDetails = (name) => {
+  const openSettings = (name) => {
     tap(name);
-    fireEvent.click(screen.getByRole("button", { name: "History and settings" }));
+    fireEvent.click(screen.getByRole("button", { name: `${name} settings` }));
   };
 
-  test("History and settings opens the full page; back returns", () => {
+  test("history and settings swap inside one popup; back returns to logging", () => {
     mockLog({ exercises: [pushups] });
     render(<Log user={user} />);
-    openDetails("Pushups");
-    expect(screen.getByRole("button", { name: "Pushups options" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to exercises" }));
-    expect(screen.queryByRole("button", { name: "Pushups options" })).toBeNull();
+    tap("Pushups");
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect(screen.getByLabelText("Add an entry")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pushups settings" }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 
   test("fields are added and switched off in settings", () => {
     const log = mockLog({ exercises: [run] });
     render(<Log user={user} />);
-    openDetails("Run");
-    fireEvent.click(screen.getByRole("button", { name: "Run options" }));
+    openSettings("Run");
     fireEvent.click(screen.getByRole("switch", { name: "Show Distance" }));
     expect(log.patchField).toHaveBeenCalledWith("r", "d", { on: false });
     fireEvent.click(screen.getByRole("button", { name: "+ Add field" }));
@@ -219,28 +243,59 @@ describe("details and settings", () => {
     expect(log.addField).toHaveBeenCalledWith("r", expect.objectContaining({ type: "scale", label: "Effort", order: 1 }));
   });
 
-  test("weekly goal, ongoing and group live in a tracker's settings", () => {
+  test("weekly goal and start/stop live in a tracker's settings", () => {
     const log = mockLog({ exercises: [inWorkout(pushups), mile] });
     render(<Log user={user} />);
-    openDetails("Mile");
-    fireEvent.click(screen.getByRole("button", { name: "Mile options" }));
+    openSettings("Mile");
     fireEvent.click(within(screen.getByRole("group", { name: "Days per week" })).getByRole("button", { name: "4" }));
     expect(log.patchExercise).toHaveBeenCalledWith("m", { weekly: 4 });
-    fireEvent.click(screen.getByRole("switch", { name: "Can be ongoing" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Start / stop" }));
     expect(log.patchExercise).toHaveBeenCalledWith("m", { ongoing: true });
-    fireEvent.click(screen.getByRole("button", { name: "Workout" }));
-    expect(log.patchExercise).toHaveBeenCalledWith("m", { group: "Workout" });
   });
 
-  test("an entry can be moved to another day, keeping its time of day", () => {
+  test("history edits the number and the day in place", () => {
     const at = new Date("2026-12-30T17:45").getTime();
     const log = mockLog({ exercises: [pushups], setsById: { p: [{ id: "a", at, value: 20 }] } });
     render(<Log user={user} />);
-    openDetails("Pushups");
-    fireEvent.click(screen.getAllByRole("button", { name: /^20/ })[0]);
-    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2026-12-28" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, {}, new Date("2026-12-28T17:45").getTime());
+    tap("Pushups");
+    fireEvent.click(sheet().getByRole("button", { name: "History" }));
+    fireEvent.click(sheet().getByRole("button", { name: /^Plus one: 20/ }));
+    expect(log.editSet).toHaveBeenCalledWith("p", "a", 21, undefined, at);
+    fireEvent.click(sheet().getByRole("button", { name: "20" }));
+    const input = sheet().getByLabelText(/^Value for 20/);
+    fireEvent.change(input, { target: { value: "25" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(log.editSet).toHaveBeenCalledWith("p", "a", 25, undefined, at);
+    fireEvent.click(sheet().getByRole("button", { name: "today" }));
+    const day = sheet().getByLabelText(/^Date for 20/);
+    fireEvent.change(day, { target: { value: "dec 28" } });
+    fireEvent.keyDown(day, { key: "Enter" });
+    expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, undefined, new Date("2026-12-28T17:45").getTime());
+    fireEvent.click(sheet().getByRole("button", { name: /^Delete 20/ }));
+    expect(log.deleteSet).toHaveBeenCalledWith("p", "a");
+  });
+
+  test("history adds a typed entry", async () => {
+    const log = mockLog({ exercises: [pushups] });
+    render(<Log user={user} />);
+    tap("Pushups");
+    fireEvent.click(sheet().getByRole("button", { name: "History" }));
+    const input = sheet().getByLabelText("Add an entry");
+    fireEvent.change(input, { target: { value: "15" } });
+    await act(async () => {
+      fireEvent.submit(input.closest("form"));
+    });
+    expect(log.logSet).toHaveBeenCalledWith("p", 15, expect.any(Number), {});
+
+    // Tapping away saves too, and only once.
+    fireEvent.change(input, { target: { value: "9" } });
+    await act(async () => {
+      fireEvent.blur(input);
+    });
+    await act(async () => {
+      fireEvent.blur(input); // the field is empty by now
+    });
+    expect(log.logSet).toHaveBeenCalledTimes(2);
   });
 
   test("a streak shows as a flame pill only once there is one", () => {
@@ -266,6 +321,116 @@ describe("details and settings", () => {
   });
 });
 
+describe("grouping and start/stop", () => {
+  // jsdom has no layout, so say what is under the finger.
+  const dragOnto = (from, target) => {
+    jest.useFakeTimers();
+    document.elementFromPoint = () => document.querySelector(`[data-drop="${target}"]`);
+    fireEvent.pointerDown(from, { button: 0 });
+    act(() => jest.advanceTimersByTime(400));
+    fireEvent.pointerUp(window);
+    jest.useRealTimers();
+    delete document.elementFromPoint;
+  };
+  const card = (name) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+  test("holding a card and dragging it onto a group moves it in", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), mile] });
+    render(<Log user={user} />);
+    dragOnto(card("Mile"), "g:Workout");
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { group: "Workout" });
+  });
+
+  test("holding starts edit mode: let go, then tap one and where it goes", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), mile] });
+    render(<Log user={user} />);
+    dragOnto(card("Mile"), "nowhere");
+    fireEvent.click(card("Mile")); // the click that ends the hold
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+    fireEvent.click(card("Mile"));
+    fireEvent.click(card("Workout"));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { group: "Workout" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: "+ New" })).toBeInTheDocument();
+  });
+
+  test("edit mode deletes a group but keeps its logs, with undo", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), mile] });
+    render(<Log user={user} />);
+    dragOnto(card("Mile"), "nowhere");
+    fireEvent.click(screen.getByRole("button", { name: "Delete Workout group" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { group: "", autoGrouped: true });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { group: "Workout" });
+  });
+
+  test("adding a name that exists opens it instead of making a twin", async () => {
+    const log = mockLog({ exercises: [pushups] });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New" }));
+    fireEvent.change(screen.getByLabelText("Exercise name"), { target: { value: "push up" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    });
+    expect(log.addExercise).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Pushups" })).toBeInTheDocument();
+  });
+
+  test("a log inside a group is removed in one tap, with undo", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), inWorkout(mile)] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Remove Mile" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { archived: true });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { archived: null });
+  });
+
+  test("dropping one tracker on another names a new group", () => {
+    const log = mockLog({ exercises: [pushups, mile] });
+    render(<Log user={user} />);
+    dragOnto(card("Mile"), "p");
+    const name = screen.getByLabelText("New group name");
+    fireEvent.change(name, { target: { value: "Morning" } });
+    fireEvent.submit(name.closest("form"));
+    expect(log.patchExercise).toHaveBeenCalledWith("m", { group: "Morning" });
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { group: "Morning" });
+  });
+
+  test("a start/stop tracker starts, and a timed one saves how long it ran", () => {
+    const nap = { ...mile, ongoing: true };
+    const log = mockLog({ exercises: [nap] });
+    const { unmount } = render(<Log user={user} />);
+    tap("Mile");
+    fireEvent.click(sheet().getByRole("button", { name: "Start" }));
+    expect(log.logSet).toHaveBeenCalledWith("m", 1, expect.any(Number), {});
+    unmount();
+
+    const at = Date.now() - 600000;
+    const running = mockLog({ exercises: [nap], setsById: { m: [{ id: "a", at, value: 1 }] } });
+    render(<Log user={user} />);
+    tap("Mile");
+    fireEvent.click(sheet().getByRole("button", { name: "Stop" }));
+    expect(running.endEntry).toHaveBeenCalledWith("m", "a", expect.any(Number));
+    expect(running.editSet).toHaveBeenCalledWith("m", "a", 600, undefined, at);
+  });
+});
+
+test("recently deleted logs can be restored, or deleted forever after asking", () => {
+  const gone = { ...pushups, archived: true };
+  const log = mockLog({ exercises: [mile], allExercises: [mile, gone] });
+  render(<Log user={user} />);
+  fireEvent.click(screen.getByRole("button", { name: "Log options" }));
+  expect(screen.getByText("Recently deleted")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Restore Pushups" }));
+  expect(log.patchExercise).toHaveBeenCalledWith("p", { archived: null });
+  fireEvent.click(screen.getByRole("button", { name: "Delete Pushups forever" }));
+  expect(log.deleteExercise).not.toHaveBeenCalled();
+  fireEvent.click(sheet().getByRole("button", { name: "Delete" }));
+  expect(log.deleteExercise).toHaveBeenCalledWith("p");
+});
+
 describe("the Workout group", () => {
   test("its card shows the week; inside are the exercises and the two big buttons", () => {
     mockLog({
@@ -276,47 +441,40 @@ describe("the Workout group", () => {
     render(<Log user={user} />);
     expect(screen.getByText("1/5")).toBeInTheDocument();
     tap("Workout");
-    expect(screen.getByRole("button", { name: "Log a workout" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Start workout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Pushups/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Run/ })).toBeInTheDocument();
   });
 
-  test("Log a workout: anything, with time and a note, into the group's hidden Other", async () => {
+  test("Log: typed text goes to matching logs, and makes the rest", async () => {
     const log = mockLog({ exercises: [inWorkout(pushups)] });
-    log.addExercise.mockResolvedValue("other-id");
+    log.addExercise.mockResolvedValue("new-id");
     render(<Log user={user} />);
     tap("Workout");
-    fireEvent.click(screen.getByRole("button", { name: "Log a workout" }));
-    fireEvent.change(sheet().getByLabelText("What"), { target: { value: "Wrestling practice" } });
-    fireEvent.click(sheet().getByRole("button", { name: "1.5h" }));
-    fireEvent.change(sheet().getByLabelText("Note"), { target: { value: "drilled takedowns" } });
-    await save();
-    expect(log.addExercise).toHaveBeenCalledWith(expect.objectContaining({ name: "Other", group: "Workout", hidden: true, kind: "check" }));
-    expect(log.logSet).toHaveBeenCalledWith("other-id", 1, expect.any(Number), { what: "Wrestling practice", minutes: 90, note: "drilled takedowns" });
-  });
-
-  test("the hidden Other tracker never shows as an exercise, and its names are suggested", () => {
-    const other = normalizeExercise("o", { name: "Other", kind: "check", group: "Workout", hidden: true, createdAt: 9 });
-    mockLog({
-      exercises: [inWorkout(pushups), other],
-      setsById: { o: [{ id: "a", at: Date.now(), value: 1, x: { what: "Hike" } }] },
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    const input = sheet().getByLabelText("What you did");
+    fireEvent.change(input, { target: { value: "20 push ups, wrestling 90 min" } });
+    await act(async () => {
+      fireEvent.submit(input.closest("form"));
     });
-    render(<Log user={user} />);
-    tap("Workout");
-    expect(screen.queryByRole("button", { name: /^Other/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Log a workout" }));
-    expect(sheet().getByRole("button", { name: "Hike" })).toBeInTheDocument();
+    expect(log.addExercise).toHaveBeenCalledTimes(1);
+    expect(log.addExercise).toHaveBeenCalledWith(expect.objectContaining({ name: "wrestling", kind: "time", group: "Workout" }));
+    expect(log.logSet).toHaveBeenCalledWith("p", 20, expect.any(Number), {});
+    expect(log.logSet).toHaveBeenCalledWith("new-id", 5400, expect.any(Number), {});
   });
 
-  test("Start workout lists the exercises; Finish sums up without emoji", async () => {
-    const log = mockLog({ exercises: [inWorkout(pushups), inWorkout(run)] });
+  test("Start waits for you to pick; Finish sums up", async () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), inWorkout(run)], groupSettings: { workout: plain } });
     render(<Log user={user} />);
     tap("Workout");
-    fireEvent.click(screen.getByRole("button", { name: "Start workout" }));
-    expect(screen.getByRole("button", { name: /^Pushups/, expanded: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.queryByRole("region", { name: "Current exercise" })).toBeNull();
+    expect(screen.getByText("Pick your first exercise")).toBeInTheDocument();
+    fireEvent.click(option("Pushups"));
+    expect(pinned().getByRole("heading", { name: "Pushups" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Plus five" }));
-    await save("Done set");
+    await save("Done");
     expect(log.logSet).toHaveBeenCalledWith("p", 5, expect.any(Number), {});
   });
 
@@ -335,13 +493,13 @@ describe("the Workout group", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Workout done: 2 exercises · 38 reps · 1 mi · 1 new best");
   });
 
-  test("weekly goal from the group page", () => {
+  test("weekly goal from the group settings", () => {
     const log = mockLog({ exercises: [inWorkout(pushups)] });
     render(<Log user={user} />);
     tap("Workout");
-    fireEvent.click(screen.getByRole("button", { name: "Weekly goal" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Days per week" })).getByRole("button", { name: "5" }));
-    expect(log.setGroupWeekly).toHaveBeenCalledWith("Workout", 5);
+    fireEvent.click(screen.getByRole("button", { name: "Workout settings" }));
+    fireEvent.click(within(sheet().getByRole("group", { name: "Days per week" })).getByRole("button", { name: "3" }));
+    expect(log.setGroupWeekly).toHaveBeenCalledWith("Workout", 3);
   });
 });
 
@@ -448,5 +606,290 @@ describe("starting points and cancelling", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("button", { name: "Finish" })).toBeNull();
     expect(log.deleteSet).not.toHaveBeenCalled();
+  });
+});
+
+describe("workout mode", () => {
+  const settings = { weekly: 0, sets: 2, weight: "lb", timer: true, rest: 60, pace: true };
+  const squats = inWorkout(normalizeExercise("s", { name: "Squats", kind: "count", createdAt: 2 }));
+  const running = () => localStorage.setItem("logSession:u1", JSON.stringify({ group: "Workout", startedAt: Date.now() - 1000, activeId: "p", bests: 0 }));
+
+  afterEach(() => jest.useRealTimers());
+
+  test("start a set, log reps and weight, rest, and the next set starts itself", async () => {
+    jest.useFakeTimers();
+    running();
+    const log = mockLog({ exercises: [inWorkout(pushups), squats], groupSettings: { workout: settings } });
+    render(<Log user={user} />);
+    expect(screen.getByText("Set 1 of 2")).toBeInTheDocument();
+    tap("Start set");
+    act(() => jest.advanceTimersByTime(5000));
+    expect(screen.getByLabelText("Set time")).toHaveTextContent("0:05");
+    fireEvent.change(screen.getByLabelText("lb"), { target: { value: "25" } });
+    await save("Done set");
+    expect(log.logSet).toHaveBeenCalledWith("p", 10, expect.any(Number), { weight: 25 });
+    expect(screen.getByRole("timer")).toHaveTextContent("1:00");
+    act(() => jest.advanceTimersByTime(60000));
+    expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done set" })).toBeInTheDocument();
+  });
+
+  test("the last set moves on to what's queued", async () => {
+    running();
+    mockLog({
+      exercises: [inWorkout(pushups), squats],
+      setsById: { p: [{ id: "a", at: Date.now(), value: 10 }] },
+      groupSettings: { workout: { ...settings, timer: false } },
+    });
+    render(<Log user={user} />);
+    fireEvent.click(option("Squats"));
+    expect(upNext().getByRole("button", { name: "Squats" })).toBeInTheDocument();
+    await save("Done set");
+    expect(pinned().getByRole("heading", { name: "Squats" })).toBeInTheDocument();
+    expect(screen.getByRole("timer")).toHaveTextContent("next Squats");
+  });
+
+  test("with everything switched off, a workout counts reps as before", () => {
+    running();
+    mockLog({ exercises: [inWorkout(pushups)], groupSettings: { workout: plain } });
+    render(<Log user={user} />);
+    expect(screen.getByRole("button", { name: /tap to add one/ })).toBeInTheDocument();
+  });
+
+  test("group settings turn things on, and only workout groups offer them", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), { ...mile, group: "Chores" }] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Workout settings" }));
+    fireEvent.click(sheet().getByRole("switch", { name: "Rest timer" }));
+    expect(log.patchGroup).toHaveBeenCalledWith("Workout", { rest: 0 });
+  });
+
+  test("typing mid-workout previews, corrects in your casing, and pins it", async () => {
+    resetExercises();
+    const entry = { id: "Barbell_Squat", name: "Barbell Squat", category: "strength", primaryMuscles: ["quadriceps"], equipment: "barbell", instructions: [], images: [] };
+    global.fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve([entry]) }));
+    running();
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    const input = screen.getByLabelText("Add exercise");
+    await act(async () => {
+      fireEvent.focus(input);
+    });
+    fireEvent.change(input, { target: { value: "sqaut" } });
+    expect(screen.getByRole("button", { name: /^barbell squat/ })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.submit(input.closest("form"));
+    });
+    expect(log.addExercise).toHaveBeenCalledWith({ name: "barbell squat", kind: "count", better: "more", fields: [], library: "Barbell_Squat", group: "Workout" });
+    expect(input).toHaveValue("");
+    delete global.fetch;
+  });
+});
+
+describe("workout groups and single logs", () => {
+  test('adding "Gym" makes an empty workout group instead of a log', () => {
+    const log = mockLog();
+    render(<Log user={user} />);
+    fireEvent.change(screen.getByLabelText("Exercise name"), { target: { value: "Gym" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(log.patchGroup).toHaveBeenCalledWith("Gym", { name: "Gym", workout: true, deleted: null, gone: null });
+    expect(log.addExercise).not.toHaveBeenCalled();
+  });
+
+  test("an empty group still has its page, with the search", () => {
+    mockLog({ groupSettings: { gym: { name: "Gym", workout: true, weekly: 0 } } });
+    render(<Log user={user} />);
+    tap("Gym");
+    expect(screen.getByLabelText("Add exercise")).toBeInTheDocument();
+  });
+
+  test("an existing Workout log moves into a group once, keeping its entries", () => {
+    const solo = normalizeExercise("w", { name: "Workout", kind: "check", createdAt: 1 });
+    const left = normalizeExercise("g", { name: "Gym", kind: "check", createdAt: 2, autoGrouped: true });
+    const log = mockLog({ exercises: [solo, left] });
+    render(<Log user={user} />);
+    expect(log.patchExercise).toHaveBeenCalledWith("w", { group: "Workout", autoGrouped: true });
+    expect(log.patchExercise).not.toHaveBeenCalledWith("g", expect.anything());
+  });
+
+  test("settings turn a group back into a single log, after asking", async () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), inWorkout(run)] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Workout settings" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Make it a single log" }));
+    expect(log.patchExercise).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(sheet().getByRole("button", { name: "Yes, make it a single log" }));
+    });
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { group: "", archived: true, autoGrouped: true });
+    expect(log.addExercise).toHaveBeenCalledWith({ name: "Workout", kind: "check", better: "more", autoGrouped: true });
+    expect(log.deleteExercise).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleting a group", () => {
+  test("from its settings, it goes to Recently deleted with its logs", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups), mile] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Workout settings" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Delete group" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { archived: true });
+    expect(log.patchExercise).not.toHaveBeenCalledWith("m", expect.anything());
+    expect(log.patchGroup).toHaveBeenCalledWith("Workout", { name: "Workout", deleted: true, gone: { p: true } });
+    expect(log.deleteExercise).not.toHaveBeenCalled();
+  });
+
+  test("restoring brings back its logs; deleting forever removes them and the settings", () => {
+    const log = mockLog({
+      exercises: [mile],
+      allExercises: [mile, { ...inWorkout(pushups), archived: true }],
+      groupSettings: { workout: { name: "Workout", deleted: true, gone: ["p"], weekly: 3 } },
+    });
+    render(<Log user={user} />);
+    expect(screen.queryByRole("button", { name: /^Workout/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Log options" }));
+    expect(sheet().queryByRole("button", { name: "Restore Pushups" })).toBeNull();
+    fireEvent.click(sheet().getByRole("button", { name: "Restore Workout" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { archived: null });
+    expect(log.patchGroup).toHaveBeenCalledWith("Workout", { deleted: null, gone: null });
+    fireEvent.click(sheet().getByRole("button", { name: "Delete Workout forever" }));
+    fireEvent.click(sheet().getByRole("button", { name: "Delete" }));
+    expect(log.deleteExercise).toHaveBeenCalledWith("p");
+    expect(log.deleteGroup).toHaveBeenCalledWith("Workout");
+  });
+});
+
+describe("adjusting a workout as it goes", () => {
+  const squats = inWorkout(normalizeExercise("s", { name: "Squats", kind: "count", createdAt: 2 }));
+  const start = (setsById = {}, settings = {}) => {
+    localStorage.setItem("logSession:u1", JSON.stringify({ group: "Workout", startedAt: Date.now() - 5000, activeId: "p", bests: 0 }));
+    const log = mockLog({ exercises: [inWorkout(pushups), squats], setsById, groupSettings: { workout: { sets: 2, rest: 60, timer: false, weekly: 0, ...settings } } });
+    render(<Log user={user} />);
+    return log;
+  };
+
+  test("tapping a logged set deletes it, with undo", () => {
+    const entry = { id: "a", at: Date.now(), value: 12 };
+    const log = start({ p: [entry] });
+    fireEvent.click(screen.getByRole("button", { name: "Delete set 1, 12" }));
+    expect(log.deleteSet).toHaveBeenCalledWith("p", "a");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(log.restoreSet).toHaveBeenCalledWith("p", entry);
+  });
+
+  test("add a set, or leave early for what's queued", () => {
+    start();
+    fireEvent.click(screen.getByRole("button", { name: "Adjust sets and rest" }));
+    fireEvent.click(sheet().getByRole("button", { name: "3" }));
+    expect(screen.getByText("Set 1 of 3")).toBeInTheDocument();
+    fireEvent.click(option("Squats"));
+    fireEvent.click(screen.getByRole("button", { name: "Next exercise" }));
+    expect(pinned().getByRole("heading", { name: "Squats" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done with this" }));
+    expect(screen.queryByRole("region", { name: "Current exercise" })).toBeNull();
+    fireEvent.click(option("Pushups"));
+    expect(pinned().getByRole("heading", { name: "Pushups" })).toBeInTheDocument();
+  });
+
+  test("rest changes in place, and during the countdown", async () => {
+    const log = start();
+    fireEvent.click(screen.getByRole("button", { name: "Adjust sets and rest" }));
+    fireEvent.click(sheet().getByRole("button", { name: "2:00" }));
+    expect(log.patchGroup).toHaveBeenCalledWith("Workout", { rest: 120 });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await save("Done set");
+    fireEvent.click(screen.getByRole("button", { name: "−15s" }));
+    expect(screen.getByRole("timer")).toHaveTextContent("0:45");
+  });
+});
+
+describe("setting up a workout", () => {
+  const squats = inWorkout(normalizeExercise("s", { name: "Squats", kind: "count", createdAt: 2 }));
+  const standIn = inWorkout(normalizeExercise("w", { name: "Workout", kind: "check", createdAt: 1, autoGrouped: true }));
+
+  test("it asks for the first exercise, and Start waits for one", () => {
+    mockLog({ exercises: [standIn] });
+    render(<Log user={user} />);
+    tap("Workout");
+    expect(screen.getByPlaceholderText("Type your first exercise")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Remove Workout" })).toBeNull();
+  });
+
+  test("queue exercises, drag them into order, or jump to one", () => {
+    const lunges = inWorkout(normalizeExercise("l", { name: "Lunges", kind: "count", createdAt: 3 }));
+    mockLog({ exercises: [inWorkout(pushups), squats, lunges] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    ["Pushups", "Squats", "Lunges"].forEach((name) => fireEvent.click(option(name)));
+    const order = () => upNext().getAllByRole("button", { name: /^Reorder/ }).map((b) => b.getAttribute("aria-label"));
+    expect(order()).toEqual(["Reorder Squats", "Reorder Lunges"]);
+    fireEvent.keyDown(upNext().getByRole("button", { name: "Reorder Lunges" }), { key: "ArrowUp" });
+    expect(order()).toEqual(["Reorder Lunges", "Reorder Squats"]);
+    fireEvent.click(upNext().getByRole("button", { name: "Squats" }));
+    expect(pinned().getByRole("heading", { name: "Squats" })).toBeInTheDocument();
+    expect(order()).toEqual(["Reorder Pushups", "Reorder Lunges"]);
+    fireEvent.click(screen.getByRole("button", { name: "Take Lunges off the queue" }));
+    expect(upNext().queryByRole("button", { name: "Lunges" })).toBeNull();
+    expect(upNext().getByRole("button", { name: "Pushups" })).toBeInTheDocument();
+  });
+});
+
+describe("on a phone", () => {
+  test("search offers your exercises at once, and closes with Cancel", async () => {
+    resetExercises();
+    global.fetch = jest.fn(() => Promise.reject(new Error("offline")));
+    mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const input = screen.getByLabelText("Add exercise");
+    await act(async () => {
+      fireEvent.focus(input);
+    });
+    expect(within(input.closest("form")).getByRole("button", { name: "Pushups" })).toBeInTheDocument();
+    fireEvent.click(within(input.closest("form")).getByRole("button", { name: "Cancel" }));
+    expect(within(input.closest("form")).queryByRole("button", { name: "Cancel" })).toBeNull();
+    delete global.fetch;
+  });
+
+  test("the current exercise can be deleted, with undo", () => {
+    const log = mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    tap("Workout");
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    fireEvent.click(option("Pushups"));
+    fireEvent.click(pinned().getByRole("button", { name: "Delete Pushups" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { archived: true });
+    expect(screen.queryByRole("region", { name: "Current exercise" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(log.patchExercise).toHaveBeenCalledWith("p", { archived: null });
+  });
+});
+
+describe("pausing", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("freezes the set clock and the rest until resumed", async () => {
+    jest.useFakeTimers();
+    localStorage.setItem("logSession:u1", JSON.stringify({ group: "Workout", startedAt: Date.now(), activeId: "p", bests: 0 }));
+    mockLog({ exercises: [inWorkout(pushups)] });
+    render(<Log user={user} />);
+    tap("Start set");
+    act(() => jest.advanceTimersByTime(5000));
+    fireEvent.click(screen.getByRole("button", { name: "Pause set" }));
+    act(() => jest.advanceTimersByTime(60000));
+    expect(screen.getByLabelText("Set time")).toHaveTextContent("0:05");
+    fireEvent.click(screen.getByRole("button", { name: "Resume set" }));
+    act(() => jest.advanceTimersByTime(2000));
+    expect(screen.getByLabelText("Set time")).toHaveTextContent("0:07");
+    await save("Done set");
+    fireEvent.click(screen.getByRole("button", { name: "Pause rest" }));
+    act(() => jest.advanceTimersByTime(600000));
+    expect(screen.getByRole("timer")).toHaveTextContent("1:30");
   });
 });

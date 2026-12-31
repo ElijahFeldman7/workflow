@@ -1,7 +1,6 @@
-import React, { useState } from "react";
+import React from "react";
 import { bucketLabel, dayAmounts, daysWithEntries, eventStats, heatmapWeeks, weekStreak } from "../../lib/logStats";
 import { fromDateKey } from "../../constants/work";
-import { Sheet, WeeklyPicker } from "./Sheets";
 
 const LEVELS = ["bg-muted", "bg-primary/25", "bg-primary/45", "bg-primary/70", "bg-primary"];
 
@@ -50,26 +49,6 @@ export const StreakLine = ({ trackers, setsById, goal, compact = false }) => {
       {compact ? "" : " this week"}
       {s.streak > 0 ? ` · ${s.streak} week streak` : ""}
     </span>
-  );
-};
-
-export const GroupSheet = ({ name, trackers, setsById, weekly, onWeekly, onClose }) => {
-  const streak = weekly ? weekStreak(daysWithEntries(trackers, setsById), weekly) : null;
-  return (
-    <Sheet title={name} onClose={onClose}>
-      <div className="space-y-5">
-        <div>
-          <p className="text-xs text-muted-foreground mb-1.5">Weekly goal: days with anything from {name.toLowerCase()} logged</p>
-          <WeeklyPicker value={weekly} onChange={onWeekly} />
-          {streak && (
-            <p className="mt-2 text-sm text-foreground">
-              {streak.current} of {weekly} this week · {streak.streak} week streak · best {streak.best}
-            </p>
-          )}
-        </div>
-        <Heatmap trackers={trackers} setsById={setsById} />
-      </div>
-    </Sheet>
   );
 };
 
@@ -124,5 +103,3 @@ export const EventStats = ({ exercise, sets }) => {
     </div>
   );
 };
-
-export const useGroupSheet = () => useState(null);

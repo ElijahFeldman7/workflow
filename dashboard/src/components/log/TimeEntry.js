@@ -66,7 +66,6 @@ const TimeEntry = ({ digits, onChange, onDone, below, children }) => {
       >
         Save
       </button>
-      <p className="hidden lg:block mt-3 text-xs text-muted-foreground/70">type the digits · enter saves</p>
     </div>
   );
 };

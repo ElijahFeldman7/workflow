@@ -77,9 +77,12 @@ export function normalizeExercise(id, raw) {
     better: kind === "check" ? "more" : better,
     fields,
     group: typeof data.group === "string" ? data.group.trim() : "",
+    library: typeof data.library === "string" ? data.library : "",
+    autoGrouped: !!data.autoGrouped,
     weekly: Number.isInteger(data.weekly) && data.weekly >= 1 && data.weekly <= 7 ? data.weekly : 0,
     ongoing: !!data.ongoing,
     hidden: !!data.hidden,
+    folded: !!data.folded,
     archived: !!data.archived,
     createdAt: Number(data.createdAt) || 0,
   };
@@ -265,7 +268,7 @@ export function startingExtras(exercise, sets) {
   for (const field of activeFields(exercise)) {
     const previous = last?.x?.[field.id];
     if (field.type === "distance") out[field.id] = previous || field.presets[0];
-    else if ((field.type === "choice" || field.type === "multi") && previous !== undefined) out[field.id] = previous;
+    else if ((field.type === "choice" || field.type === "multi" || field.repeats) && previous !== undefined) out[field.id] = previous;
   }
   return out;
 }
@@ -462,3 +465,72 @@ export const noonOf = (dateKey) => {
   const [y, m, d] = dateKey.split("-").map(Number);
   return new Date(y, m - 1, d, 12, 0, 0).getTime();
 };
+
+// "Push ups", "pushups" and "Pushup" are the same name.
+const nameKey = (name) => String(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").replace(/s$/, "");
+
+// The tracker already using this name in `group` ("" for none), or anywhere
+// when `group` is null.
+export const findSame = (trackers, name, group = null, exceptId = null) =>
+  trackers.find(
+    (t) =>
+      t.id !== exceptId &&
+      !t.hidden &&
+      nameKey(t.name) === nameKey(name) &&
+      (group === null || t.group.toLowerCase() === group.toLowerCase())
+  ) || null;
+
+// Entries from the old hidden "Other" tracker become ordinary logs in the same
+// group, keeping their time, minutes and note; nothing is deleted. Returns one atomic set of
+// database writes (empty when there's nothing to move); `newId()` makes ids.
+export function planFold(exercises, setsById, newId) {
+  const writes = {};
+  const logs = [...exercises];
+  for (const other of exercises.filter((t) => t.hidden && t.name === "Other")) {
+    if (other.folded) continue;
+    const entries = setsById[other.id] || [];
+    for (const entry of entries) {
+      const what = String(entry.x?.what || "").trim() || "Workout";
+      const minutes = Number(entry.x?.minutes) || 0;
+      const note = entry.x?.note;
+      // A yes/no log can take any entry; a timed one needs the minutes.
+      const fits = (t) => t && (t.kind === "check" || (t.kind === "time" && minutes > 0));
+      let name = what;
+      let target = findSame(logs, name, other.group);
+      if (target && !fits(target)) {
+        name = `${what} (notes)`;
+        target = findSame(logs, name, other.group);
+      }
+      if (!target) {
+        const fields = {
+          minutes: { type: "number", label: "Minutes", unit: "min", on: true, order: 0 },
+          note: { type: "note", label: "Note", on: true, order: 1 },
+        };
+        const raw = { name, kind: "check", better: "more", group: other.group, createdAt: entry.at, fields };
+        const id = newId();
+        writes[`exercises/${id}`] = raw;
+        target = { ...normalizeExercise(id, raw), made: true };
+        logs.push(target);
+      }
+      if (!target.made) {
+        if (target.archived) writes[`exercises/${target.id}/archived`] = null;
+        for (const [key, value, type, label] of [["minutes", target.kind === "check" && minutes, "number", "Minutes"], ["note", note, "note", "Note"]]) {
+          if (value && !target.fields.some((f) => f.id === key)) {
+            writes[`exercises/${target.id}/fields/${key}`] = { type, label, on: true, order: target.fields.length + (key === "note" ? 1 : 0) };
+          }
+        }
+      }
+      const x = {};
+      if (minutes && target.kind === "check") x.minutes = minutes;
+      if (note) x.note = note;
+      writes[`sets/${target.id}/${entry.id}`] = {
+        at: entry.at,
+        value: target.kind === "time" ? minutes * 60 : 1,
+        ...(Object.keys(x).length ? { x } : {}),
+      };
+    }
+    // The originals stay, unseen, as a backup; this stops a second copy.
+    writes[`exercises/${other.id}/folded`] = true;
+  }
+  return writes;
+}

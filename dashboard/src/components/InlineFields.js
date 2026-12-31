@@ -43,6 +43,7 @@ export const InlineText = ({ value, onChange, className = "", label }) => {
       onKeyDown={(e) => {
         if (e.key === "Enter") commit();
         if (e.key === "Escape") {
+          e.stopPropagation(); // don't also close a sheet around it
           setDraft(value);
           setEditing(false);
         }
@@ -92,6 +93,7 @@ export const InlineDate = ({ value, display, onChange, className = "", label }) 
       onChange={(e) => onChange(e.target.value)}
       onBlur={() => setEditing(false)}
       onKeyDown={(e) => {
+        if (e.key === "Escape") e.stopPropagation();
         if (e.key === "Enter" || e.key === "Escape") setEditing(false);
       }}
       aria-label={label}
