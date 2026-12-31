@@ -9,6 +9,11 @@ const spaces = [
   { id: "s2", name: "Ceramics", kind: "class", color: "rose" },
 ];
 
+// The date chip is worded against today, so today has to be the same day the
+// text is read on.
+beforeEach(() => jest.useFakeTimers().setSystemTime(now));
+afterEach(() => jest.useRealTimers());
+
 const setup = (text, onCorrect = jest.fn()) => {
   const parsed = captureText(text, { spaces, now });
   render(

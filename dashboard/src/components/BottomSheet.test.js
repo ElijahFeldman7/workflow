@@ -46,6 +46,27 @@ test("a short drag springs back", () => {
   expect(panel.style.transform).toBe("translateY(0px)");
 });
 
+test("swiping on the content works too, and stops the page from scrolling", () => {
+  const { onClose } = setup();
+  const content = screen.getByText("content");
+  fireEvent.touchStart(content, { touches: [{ clientY: 100 }] });
+  // false means the browser's own scroll was cancelled
+  expect(fireEvent.touchMove(content, { touches: [{ clientY: 300 }] })).toBe(false);
+  fireEvent.touchEnd(content);
+  act(() => jest.advanceTimersByTime(300));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("swiping up is left to the content", () => {
+  const { onClose } = setup();
+  const content = screen.getByText("content");
+  fireEvent.touchStart(content, { touches: [{ clientY: 300 }] });
+  expect(fireEvent.touchMove(content, { touches: [{ clientY: 100 }] })).toBe(true);
+  fireEvent.touchEnd(content);
+  act(() => jest.advanceTimersByTime(300));
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 test("a quick flick closes it even if short", () => {
   const { panel, onClose } = setup();
   drag(panel, 100, 160, 50);

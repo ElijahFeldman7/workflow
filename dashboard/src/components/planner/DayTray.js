@@ -81,7 +81,7 @@ const DayTray = ({
 
       {tray.length > 0 && (
         <>
-          <h4 className="text-[11px] uppercase tracking-wide text-muted-foreground mt-4 mb-1">
+          <h4 className="text-[11px] text-muted-foreground mt-4 mb-1">
             No time yet
           </h4>
           <ul className="space-y-0.5">{tray.map(row)}</ul>
@@ -90,7 +90,7 @@ const DayTray = ({
 
       {timed.length > 0 && (
         <>
-          <h4 className="text-[11px] uppercase tracking-wide text-muted-foreground mt-4 mb-1">
+          <h4 className="text-[11px] text-muted-foreground mt-4 mb-1">
             On the clock
           </h4>
           <ul className="space-y-0.5">{timed.map(row)}</ul>

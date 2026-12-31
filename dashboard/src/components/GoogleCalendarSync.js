@@ -3,6 +3,8 @@ import { useGoogleSync } from "../lib/useGoogleSync";
 import { useIcsImport } from "../lib/useIcsImport";
 import { previewCleanup, runCleanup } from "../lib/cleanupSynced";
 import { parseIcs, fetchIcs } from "../lib/googleCalendar";
+import { Section, Row, Switch, selectClass, linkClass } from "./SettingsUI";
+import Dropdown from "./Dropdown";
 
 const looksLikeUrl = (value) => /^https?:\/\//i.test(value.trim());
 
@@ -14,24 +16,6 @@ const relative = (stamp) => {
   if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`;
   return new Date(stamp).toLocaleDateString();
 };
-
-const Switch = ({ on, onClick, label }) => (
-  <button
-    onClick={onClick}
-    className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
-      on ? "bg-primary" : "bg-muted-foreground/40"
-    }`}
-    role="switch"
-    aria-checked={on}
-    aria-label={label}
-  >
-    <span
-      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-        on ? "translate-x-6" : "translate-x-1"
-      }`}
-    />
-  </button>
-);
 
 const GoogleCalendarSync = ({ user }) => {
   const sync = useGoogleSync(user);
@@ -105,64 +89,38 @@ const GoogleCalendarSync = ({ user }) => {
     "px-3 py-1.5 rounded-md text-sm font-medium transition-colors disabled:opacity-50";
 
   return (
-    <section className="mb-8">
-      <h3 className="text-lg font-semibold text-foreground mb-4 pb-2 border-b border-border">
-        Google Calendar
-      </h3>
-
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-4 py-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground">
-              {sync.connected ? "Connected" : "Not connected"}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {sync.connected
-                ? `Reading ${sync.config.calendarName || sync.config.calendarId} · last read ${relative(
-                    sync.config.lastSyncedAt
-                  )}`
-                : "Sign in with Google to see this calendar here. Read-only: nothing is ever changed in Google."}
-            </p>
-          </div>
-
-          <div className="flex-shrink-0 flex gap-2">
-            {sync.connected && !sync.needsAuth && (
-              <>
-                <button
-                  onClick={sync.syncNow}
-                  disabled={sync.status === "syncing"}
-                  className={`${button} bg-muted text-foreground hover:bg-muted/70`}
-                >
-                  {sync.status === "syncing" ? "Syncing..." : "Sync now"}
-                </button>
-              </>
-            )}
-            {sync.connected && !sync.needsAuth ? (
-              <button
-                onClick={sync.disconnectGoogle}
-                className={`${button} text-red-500 dark:text-red-400 hover:bg-muted/40`}
-              >
+    <Section title="Google Calendar">
+        <Row
+          label={sync.connected ? "Connected" : "Not connected"}
+          hint={
+            sync.connected
+              ? `${sync.config.calendarName || sync.config.calendarId} · ${relative(sync.config.lastSyncedAt)}`
+              : "Read-only"
+          }
+        >
+          {sync.connected && !sync.needsAuth ? (
+            <>
+              <button onClick={sync.syncNow} disabled={sync.status === "syncing"} className={linkClass}>
+                {sync.status === "syncing" ? "Syncing..." : "Sync now"}
+              </button>
+              <button onClick={sync.disconnectGoogle} className="text-sm text-destructive hover:underline ml-2">
                 Disconnect
               </button>
-            ) : (
-              <button
-                onClick={sync.connectGoogle}
-                disabled={sync.status === "connecting"}
-                className={`${button} bg-primary text-primary-foreground hover:bg-primary/85`}
-              >
-                {sync.status === "connecting"
-                  ? "Connecting..."
-                  : sync.needsAuth && sync.connected
-                  ? "Reconnect"
-                  : "Connect Google"}
-              </button>
-            )}
-          </div>
-        </div>
+            </>
+          ) : (
+            <button onClick={sync.connectGoogle} disabled={sync.status === "connecting"} className={linkClass}>
+              {sync.status === "connecting"
+                ? "Connecting..."
+                : sync.needsAuth && sync.connected
+                ? "Reconnect"
+                : "Connect Google"}
+            </button>
+          )}
+        </Row>
 
         {sync.message && (
           <p
-            className={`text-sm ${
+            className={`py-2.5 text-sm ${
               sync.status === "error" ? "text-destructive" : "text-muted-foreground"
             }`}
           >
@@ -171,51 +129,32 @@ const GoogleCalendarSync = ({ user }) => {
         )}
 
         {sync.connected && !sync.needsAuth && (
-          <>
-            <div className="flex items-center justify-between gap-4 py-2">
-              <div>
-                <p className="text-sm font-medium text-foreground">Calendar</p>
-                <p className="text-sm text-muted-foreground">
-                  Which calendar to read from
-                </p>
-              </div>
-              <select
-                value={sync.config.calendarId}
-                onChange={(e) => sync.chooseCalendar(e.target.value)}
-                className="rounded-md border border-border bg-background text-foreground px-3 py-1.5 text-sm max-w-[14rem] focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                {sync.calendars.length === 0 && (
-                  <option value={sync.config.calendarId}>
-                    {sync.config.calendarName || sync.config.calendarId}
-                  </option>
-                )}
-                {sync.calendars.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-2">
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  Sync automatically
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Check for changes every few minutes while the app is open
-                </p>
-              </div>
-              <Switch
-                on={sync.config.autoSync}
-                onClick={() => sync.setAutoSync(!sync.config.autoSync)}
-                label="Sync automatically"
-              />
-            </div>
-          </>
+          <Row label="Calendar">
+            <Dropdown
+              label="Calendar"
+              value={sync.config.calendarId}
+              onChange={sync.chooseCalendar}
+              options={
+                sync.calendars.length === 0
+                  ? [{ value: sync.config.calendarId, label: sync.config.calendarName || sync.config.calendarId }]
+                  : sync.calendars.map((entry) => ({ value: entry.id, label: entry.name }))
+              }
+              className={selectClass}
+            />
+          </Row>
         )}
 
-        <div className="pt-2 border-t border-border">
+        {sync.connected && !sync.needsAuth && (
+          <Row label="Sync automatically">
+            <Switch
+              on={sync.config.autoSync}
+              onClick={() => sync.setAutoSync(!sync.config.autoSync)}
+              label="Sync automatically"
+            />
+          </Row>
+        )}
+
+        <div className="py-3">
           <button
             onClick={() => setShowPaste(!showPaste)}
             className="text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -256,11 +195,11 @@ const GoogleCalendarSync = ({ user }) => {
         </div>
 
 
-        <div className="mt-4 pt-4 border-t border-border">
-          <p className="text-sm font-medium text-foreground">
+        <div className="py-3">
+          <p className="text-sm text-foreground">
             Clean up synced events
           </p>
-          <p className="text-sm text-muted-foreground mb-3">
+          <p className="text-xs text-muted-foreground mb-2">
             Removes calendar events and duplicate copies from the work list.
             Your assignments stay, and nothing is deleted from Google.
           </p>
@@ -317,7 +256,7 @@ const GoogleCalendarSync = ({ user }) => {
             <div className="flex items-center gap-3">
               <button
                 onClick={checkCleanup}
-                className={`${button} bg-muted text-foreground hover:bg-muted/70`}
+                className={linkClass}
               >
                 Check what would be removed
               </button>
@@ -329,8 +268,7 @@ const GoogleCalendarSync = ({ user }) => {
             </div>
           )}
         </div>
-      </div>
-    </section>
+    </Section>
   );
 };
 

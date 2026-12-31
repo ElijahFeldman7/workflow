@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { ref, onValue, set } from "firebase/database";
+import { useMemo } from "react";
+import { ref, set } from "firebase/database";
 import { database } from "../firebase";
 import { addDaysKey, toDateKey } from "../constants/work";
+import { useCachedValue } from "./useCachedValue";
 
 // Google's events live here, apart from the work list, and this is the only
 // node the calendar sync is allowed to write.
@@ -154,20 +155,7 @@ export function clearGoogleEvents(uid) {
 
 /** Live read of the cache. Read-only by construction: nothing here writes. */
 export function useGoogleEvents(user) {
-  const [raw, setRaw] = useState(null);
-
-  useEffect(() => {
-    if (!user) {
-      setRaw(null);
-      return undefined;
-    }
-    const unsubscribe = onValue(
-      ref(database, googleEventsPath(user.uid)),
-      (snapshot) => setRaw(snapshot.val()),
-      () => setRaw(null) // context only; a failure here must not break the page
-    );
-    return () => unsubscribe && unsubscribe();
-  }, [user]);
+  const raw = useCachedValue(user?.uid, "googleEvents").value;
 
   return useMemo(() => {
     if (!raw) return [];

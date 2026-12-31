@@ -324,6 +324,7 @@ export function normalizeSpace(id, raw) {
     teacher: typeof data.teacher === "string" ? data.teacher : "",
     room: typeof data.room === "string" ? data.room : "",
     archived: !!data.archived,
+    studentVue: data.studentVue || null,
     order: Number.isFinite(data.order) ? data.order : 0,
     createdAt: Number(data.createdAt) || 0,
   };

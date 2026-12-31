@@ -212,7 +212,7 @@ const Log = ({ user }) => {
 
   // Older "every week" goals become the weekly target they always meant.
   useEffect(() => {
-    if (log.isLoading) return;
+    if (!log.synced) return;
     for (const goal of log.goals) {
       if (goal.type !== "weekly") continue;
       if (goal.group) {
@@ -519,7 +519,7 @@ const Log = ({ user }) => {
         {groupWeekly(pageGroup.name) > 0 ? (
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">This week</p>
+              <p className="text-xs font-semibold text-muted-foreground">This week</p>
               <p className="mt-1 text-4xl font-semibold tabular-nums text-foreground">
                 {weeklyText(pageGroup.trackers, setsById, groupWeekly(pageGroup.name)).current}
                 <span className="text-xl text-muted-foreground font-normal"> of {groupWeekly(pageGroup.name)}</span>
@@ -528,7 +528,7 @@ const Log = ({ user }) => {
             <StreakPill trackers={pageGroup.trackers} setsById={setsById} goal={groupWeekly(pageGroup.name)} showStreak={prefs.logStreaks} />
           </div>
         ) : (
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">This week</p>
+          <p className="text-xs font-semibold text-muted-foreground">This week</p>
         )}
         <div className="mt-4">
           <DayBars trackers={pageGroup.trackers} setsById={setsById} />
@@ -537,7 +537,7 @@ const Log = ({ user }) => {
 
       <div className="bg-card shadow rounded-3xl p-5">
         <div className="flex items-baseline justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Goals</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Goals</h3>
           <button onClick={() => setGoalAdding(true)} className="text-sm font-medium text-primary">+ Goal</button>
         </div>
         {goalsFor(pageGroup.trackers, pageGroup.name).length === 0 ? (
@@ -553,7 +553,7 @@ const Log = ({ user }) => {
 
       <div className="bg-card shadow rounded-3xl p-2">
         <div className="flex items-center justify-between px-2 pt-1 pb-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Exercises</h3>
+          <h3 className="text-xs font-semibold text-muted-foreground">Exercises</h3>
         </div>
         <ul>
           {pageGroup.trackers

@@ -14,6 +14,7 @@ import {
   typeChip,
   typeLabel,
 } from "../constants/work";
+import Dropdown from "./Dropdown";
 
 const MetaPill = ({ label, onClick, active, className, tag, muted }) => {
   if (!label) return null;
@@ -46,70 +47,46 @@ const DetailsStrip = ({ item, spaces, onPatch, onClose }) => (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
       <div>
         <label className={fieldLabel}>Class</label>
-        <select
+        <Dropdown
+          label="Class"
           value={item.spaceId}
-          onChange={(e) => onPatch({ spaceId: e.target.value })}
-          className={field}
-          aria-label="Class"
-        >
-          <option value="">None</option>
-          {spaces.map((space) => (
-            <option key={space.id} value={space.id}>
-              {space.name}
-            </option>
-          ))}
-        </select>
+          onChange={(spaceId) => onPatch({ spaceId })}
+          options={[{ value: "", label: "None" }, ...spaces.map((space) => ({ value: space.id, label: space.name }))]}
+          className={`${field} flex`}
+        />
       </div>
 
       <div>
         <label className={fieldLabel}>Type</label>
-        <select
+        <Dropdown
+          label="Type"
           value={item.type}
-          onChange={(e) => onPatch({ type: e.target.value })}
-          className={field}
-          aria-label="Type"
-        >
-          <option value="">None</option>
-          {WORK_TYPES.map((type) => (
-            <option key={type.id} value={type.id}>
-              {type.label}
-            </option>
-          ))}
-        </select>
+          onChange={(type) => onPatch({ type })}
+          options={[{ value: "", label: "None" }, ...WORK_TYPES.map((type) => ({ value: type.id, label: type.label }))]}
+          className={`${field} flex`}
+        />
       </div>
 
       <div>
         <label className={fieldLabel}>Priority</label>
-        <select
+        <Dropdown
+          label="Priority"
           value={item.priority}
-          onChange={(e) => onPatch({ priority: e.target.value })}
-          className={field}
-          aria-label="Priority"
-        >
-          {PRIORITIES.map((priority) => (
-            <option key={priority.id} value={priority.id}>
-              {priority.label}
-            </option>
-          ))}
-        </select>
+          onChange={(priority) => onPatch({ priority })}
+          options={PRIORITIES.map((priority) => ({ value: priority.id, label: priority.label }))}
+          className={`${field} flex`}
+        />
       </div>
 
       <div>
         <label className={fieldLabel}>Kind</label>
-        <select
+        <Dropdown
+          label="Deadline or event"
           value={item.when.mode}
-          onChange={(e) =>
-            onPatch({ when: { ...item.when, mode: e.target.value } })
-          }
-          className={field}
-          aria-label="Deadline or event"
-        >
-          {MODES.map((mode) => (
-            <option key={mode.id} value={mode.id}>
-              {mode.id === "due" ? "Due date" : "Event"}
-            </option>
-          ))}
-        </select>
+          onChange={(mode) => onPatch({ when: { ...item.when, mode } })}
+          options={MODES.map((mode) => ({ value: mode.id, label: mode.id === "due" ? "Due date" : "Event" }))}
+          className={`${field} flex`}
+        />
       </div>
 
       <div>

@@ -137,6 +137,23 @@ test("tapping two tabs while editing swaps them and remembers it", () => {
   expect(screen.queryByRole("dialog", { name: "Edit tabs" })).toBeNull();
 });
 
+test("swiping the editor down closes it, but not from the tiles", () => {
+  setup();
+  act(() => openTabEditor());
+  const editor = screen.getByRole("dialog", { name: "Edit tabs" });
+  const swipe = (target) => {
+    fireEvent.touchStart(target, { touches: [{ clientY: 100 }] });
+    fireEvent.touchMove(target, { touches: [{ clientY: 300 }] });
+    fireEvent.touchEnd(target);
+  };
+
+  swipe(within(editor).getByRole("button", { name: "Links" }));
+  expect(screen.getByRole("dialog", { name: "Edit tabs" })).toBeInTheDocument();
+
+  swipe(within(editor).getByText("Edit tabs"));
+  expect(screen.queryByRole("dialog", { name: "Edit tabs" })).toBeNull();
+});
+
 test("holding a tab opens the editor, and dragging it onto another swaps them", () => {
   jest.useFakeTimers();
   const props = setup();

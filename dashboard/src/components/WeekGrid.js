@@ -25,6 +25,7 @@ const WeekGrid = ({
   today,
   selected,
   onSelectDay,
+  onToggleDay = onSelectDay,
 }) => {
   const scrollRef = useRef(null);
   const timedRef = useRef(null);
@@ -98,7 +99,7 @@ const WeekGrid = ({
             return (
               <button
                 key={day.key}
-                onClick={() => onSelectDay(day.key)}
+                onClick={() => onToggleDay(day.key)}
                 aria-pressed={day.key === selected}
                 className={`py-1.5 text-center border-l border-border transition-colors ${
                   day.key === selected ? "bg-muted/60" : "hover:bg-muted/40"

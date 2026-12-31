@@ -53,7 +53,7 @@ describe("the session survives a reload", () => {
     });
 
     expect(screen.getByText("50:00")).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText("Open settings M10.325"));
+    fireEvent.click(screen.getByLabelText("Timer settings"));
     expect(screen.getByLabelText("Work (min)")).toHaveValue(50);
     expect(screen.getByLabelText("Break (min)")).toHaveValue(10);
   });
@@ -72,7 +72,7 @@ describe("the session survives a reload", () => {
       updatedAt: 1,
     });
 
-    fireEvent.click(screen.getByLabelText("Open settings M10.325"));
+    fireEvent.click(screen.getByLabelText("Timer settings"));
     expect(screen.getByText("1h 2m")).toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe("the session survives a reload", () => {
     expect(screen.getByText("05:00")).toBeInTheDocument();
 
     // ...and books only the minute that was genuinely left, not eight hours.
-    fireEvent.click(screen.getByLabelText("Open settings M10.325"));
+    fireEvent.click(screen.getByLabelText("Timer settings"));
     expect(screen.getByText("0h 1m")).toBeInTheDocument();
   });
 });
@@ -148,7 +148,7 @@ describe("every change is written down", () => {
   it("saves new durations rather than forgetting them", () => {
     mountWith({ remaining: 300, updatedAt: 1 });
 
-    fireEvent.click(screen.getByLabelText("Open settings M10.325"));
+    fireEvent.click(screen.getByLabelText("Timer settings"));
     fireEvent.change(screen.getByLabelText("Work (min)"), {
       target: { value: "50" },
     });

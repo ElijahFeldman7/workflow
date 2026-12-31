@@ -35,8 +35,13 @@ const Privacy = () => (
     </Paragraph>
     <Paragraph>
       Some preferences never leave your device. Your dark mode choice, color
-      theme, work view settings, Grades tab and graph preferences, and timer durations live in your browser local
+      theme, work view settings, and Grades tab and graph preferences live in your browser local
       storage. Clearing your browser data resets them.
+    </Paragraph>
+    <Paragraph>
+      So screens open quickly, this browser&rsquo;s local storage also keeps a copy
+      of your work, classes, to-dos, log entries, and calendar events. Signing
+      out removes it; closing the page does not.
     </Paragraph>
 
     <Heading>StudentVUE grade book</Heading>

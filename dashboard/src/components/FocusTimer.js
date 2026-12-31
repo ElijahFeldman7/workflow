@@ -1,4 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import BottomSheet from "./BottomSheet";
+import { notificationsEnabled } from "../lib/notifications";
+import { useWakeLock } from "../lib/useWakeLock";
 import { dbRef, onValueRef, updateData } from "../firebaseHelpers";
 import {
   durationOf,
@@ -12,6 +15,29 @@ import {
 const TICK_MS = 500;
 const AUTOSAVE_MS = 20 * 1000;
 
+const PRESETS = [
+  { work: 25, break: 5 },
+  { work: 50, break: 10 },
+  { work: 90, break: 20 },
+];
+const MODES = [
+  { id: "work", label: "Focus" },
+  { id: "break", label: "Break" },
+];
+const RADIUS = 45;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+const askToNotify = () => {
+  if (typeof Notification === "undefined" || !notificationsEnabled()) return;
+  if (Notification.permission === "default" && Notification.requestPermission) {
+    try {
+      Notification.requestPermission();
+    } catch (e) {
+      /* older browsers reject the promise form */
+    }
+  }
+};
+
 const FocusTimer = ({ user }) => {
   const [state, setState] = useState(emptyTimer);
   const [showSettings, setShowSettings] = useState(false);
@@ -21,8 +47,6 @@ const FocusTimer = ({ user }) => {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const isDragging = useRef(false);
-  const dragOffset = useRef({ x: 0, y: 0 });
   const completing = useRef(false);
 
   const audioRef = useRef(null);
@@ -49,7 +73,6 @@ const FocusTimer = ({ user }) => {
         workDuration: next.workDuration,
         breakDuration: next.breakDuration,
         stats: next.stats,
-        position: next.position,
         updatedAt: next.updatedAt,
       });
     },
@@ -73,7 +96,7 @@ const FocusTimer = ({ user }) => {
     [persist]
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!user) {
       setState(emptyTimer());
       return undefined;
@@ -95,17 +118,6 @@ const FocusTimer = ({ user }) => {
       if (typeof unsubscribe === "function") unsubscribe();
     };
   }, [user]);
-
-  useEffect(() => {
-    if (typeof Notification === "undefined") return;
-    if (Notification.permission === "default" && Notification.requestPermission) {
-      try {
-        Notification.requestPermission();
-      } catch (e) {
-        /* older browsers reject the promise form */
-      }
-    }
-  }, []);
 
   // The clock is derived from timestamps, so this only forces a repaint.
   useEffect(() => {
@@ -135,53 +147,6 @@ const FocusTimer = ({ user }) => {
     };
   }, [user, apply]);
 
-  useEffect(() => {
-    const handleMouseMove = (e) => {
-      if (!isDragging.current) return;
-      setState((prev) => ({
-        ...prev,
-        position: {
-          x: e.clientX - dragOffset.current.x,
-          y: e.clientY - dragOffset.current.y,
-        },
-      }));
-    };
-
-    const handleMouseUp = () => {
-      if (!isDragging.current) return;
-      isDragging.current = false;
-      apply({ position: stateRef.current.position });
-    };
-
-    window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [apply]);
-
-  const handleMouseDown = (e) => {
-    if (
-      e.target.tagName === "BUTTON" ||
-      e.target.tagName === "INPUT" ||
-      e.target.closest("button")
-    )
-      return;
-
-    const rect = e.target.getBoundingClientRect();
-    const isResizeHandle =
-      e.clientX > rect.right - 20 && e.clientY > rect.bottom - 20;
-    if (isResizeHandle) return;
-
-    isDragging.current = true;
-    dragOffset.current = {
-      x: e.clientX - state.position.x,
-      y: e.clientY - state.position.y,
-    };
-  };
-
   const handleTimerComplete = useCallback(() => {
     try {
       const playResult =
@@ -194,6 +159,7 @@ const FocusTimer = ({ user }) => {
 
     const finished = stateRef.current.mode;
     if (
+      notificationsEnabled() &&
       typeof Notification === "function" &&
       Notification.permission === "granted"
     ) {
@@ -239,6 +205,7 @@ const FocusTimer = ({ user }) => {
       return;
     }
     // Starting from a spent clock rolls it back to a full interval.
+    askToNotify();
     const current = stateRef.current;
     const changes = { running: true, startedAt: Date.now() };
     if (current.remaining <= 0) changes.remaining = durationOf(current);
@@ -252,6 +219,21 @@ const FocusTimer = ({ user }) => {
       startedAt: 0,
       remaining: durationOf(stateRef.current),
     });
+  };
+
+  const switchMode = (mode) => {
+    if (mode === stateRef.current.mode) return;
+    apply({
+      mode,
+      remaining: durationOf(stateRef.current, mode),
+      running: false,
+      startedAt: 0,
+    });
+  };
+
+  const openSettings = () => {
+    setDraft({ work: state.workDuration, break: state.breakDuration });
+    setShowSettings(true);
   };
 
   const saveSettings = () => {
@@ -280,176 +262,151 @@ const FocusTimer = ({ user }) => {
     return `${hrs}h ${mins}m`;
   };
 
-  const { mode, position } = state;
-  const isRunning = state.running;
-  const time = remaining;
-  const workDuration = draft.work;
-  const breakDuration = draft.break;
-  const setWorkDuration = (value) => setDraft((prev) => ({ ...prev, work: value }));
-  const setBreakDuration = (value) => setDraft((prev) => ({ ...prev, break: value }));
+  useWakeLock(state.running);
 
-  // On a phone the timer is a plain card: no dragging, resizing or saved offset.
-  const compact = typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 1023px)")?.matches);
+  const { mode } = state;
+  const isRunning = state.running;
+  const total = durationOf(state);
+  const left = total > 0 ? Math.min(1, remaining / total) : 0;
+  const started = remaining < total;
+  const tone = mode === "work" ? "text-primary" : "text-success";
 
   return (
-    <div
-      className={`absolute bg-card shadow-2xl rounded-2xl border border-border select-none overflow-hidden transition-colors duration-200 ${
-        compact ? "" : "cursor-move resize-both"
-      }`}
-      onMouseDown={compact ? undefined : handleMouseDown}
-      style={{
-        left: "50%",
-        top: "50%",
-        width: compact ? "calc(100vw - 1.5rem)" : "500px",
-        height: compact ? "min(400px, 60dvh)" : "400px",
-        minWidth: compact ? 0 : "320px",
-        minHeight: "300px",
-        transform: compact
-          ? "translate(-50%, -50%)"
-          : `translate(calc(-50% + ${position.x}px), calc(-50% + ${position.y}px))`,
-        transition: isDragging.current ? "none" : "transform 0.1s ease-out",
-      }}
-    >
-      <div className="relative w-full h-full flex flex-col">
-        <div className="absolute top-4 right-4 z-20">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowSettings(!showSettings);
-            }}
-            className="text-muted-foreground/60 hover:text-foreground transition-colors p-2 hover:bg-muted/60 rounded"
-            aria-label={
-              showSettings ? "Close settings M10.325" : "Open settings M10.325"
-            }
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-              />
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="flex-1 flex flex-col items-center justify-center p-8 pointer-events-none">
-          <div className="pointer-events-auto text-center">
-            <span
-              className={`inline-block px-3 py-1 text-sm font-medium mb-6 rounded ${
-                mode === "work"
-                  ? "bg-primary/15 text-primary"
-                  : "bg-green-50 dark:bg-green-900/50 text-green-600 dark:text-green-400"
+    <div className="max-w-md mx-auto bg-card border border-border rounded-2xl shadow p-4 sm:p-6 flex flex-col items-center gap-4 sm:gap-6">
+      <div className="w-full flex items-center gap-2">
+        <div role="group" aria-label="Mode" className="flex-1 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+          {MODES.map((option) => (
+            <button
+              key={option.id}
+              onClick={() => switchMode(option.id)}
+              aria-pressed={mode === option.id}
+              className={`rounded-lg py-2 text-sm font-medium ${
+                mode === option.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
               }`}
             >
-              {mode === "work" ? "get back to work!" : "be chill"}
-            </span>
-
-            <div className="text-7xl font-light text-foreground tabular-nums tracking-tight mb-8">
-              {formatTime(time)}
-            </div>
-
-            <div className="flex gap-3 justify-center">
-              <button
-                onClick={toggleTimer}
-                className={`px-8 py-3 rounded-lg text-primary-foreground font-medium transition-colors shadow-sm ${
-                  isRunning
-                    ? "bg-amber-300 hover:bg-amber-400 dark:bg-amber-500 dark:hover:bg-amber-400"
-                    : "bg-primary hover:bg-primary/85"
-                }`}
-              >
-                {isRunning ? "Pause" : "Start"}
-              </button>
-              <button
-                onClick={resetTimer}
-                className="px-8 py-3 rounded-lg bg-background border border-border text-foreground font-medium hover:bg-muted/60 transition-colors"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
+              {option.label}
+            </button>
+          ))}
         </div>
+        <button
+          onClick={openSettings}
+          aria-label="Timer settings"
+          className="p-2.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/60"
+        >
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0M16 4v4M10 10v4M18 16v4" />
+          </svg>
+        </button>
+      </div>
 
-        {showSettings && (
-          <div
-            className="absolute inset-0 bg-card/90 backdrop-blur-md z-30 flex flex-col items-center justify-center p-8 cursor-default"
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div className="grid grid-cols-2 gap-4 w-full mb-6 max-w-sm">
-              <div className="p-4 rounded-lg text-center bg-primary/10">
-                <div className="text-xs text-primary font-medium uppercase tracking-wider mb-1">
-                  Study Time
-                </div>
-                <div className="text-xl font-bold text-primary">
-                  {formatStats(stats.work)}
-                </div>
-              </div>
-              <div className="p-4 rounded-lg text-center bg-green-50/50 dark:bg-green-900/30">
-                <div className="text-xs text-green-600 dark:text-green-400 font-medium uppercase tracking-wider mb-1">
-                  Play Time
-                </div>
-                <div className="text-xl font-bold text-green-700 dark:text-green-300">
-                  {formatStats(stats.break)}
-                </div>
-              </div>
+      {/* Sized by the screen's width and its height, so it never needs scrolling. */}
+      <div className="relative aspect-square w-[min(68vw,20rem,max(9rem,calc(100dvh_-_22rem)))] lg:w-80">
+        <svg className={`w-full h-full -rotate-90 ${tone}`} viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r={RADIUS} fill="none" strokeWidth="5" className="stroke-muted" />
+          <circle
+            cx="50"
+            cy="50"
+            r={RADIUS}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={CIRCUMFERENCE}
+            strokeDashoffset={CIRCUMFERENCE * (1 - left)}
+            opacity={left > 0 ? 1 : 0}
+          />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          {/* Sized from the ring, so long sessions still fit inside it. */}
+          <svg className="w-3/4 fill-current text-foreground" viewBox="0 0 100 32">
+            <text x="50" y="27" textAnchor="middle" className="text-[30px] font-light tabular-nums">
+              {formatTime(remaining)}
+            </text>
+          </svg>
+          <span className={`text-xs sm:text-sm font-medium ${tone}`}>
+            {mode === "work" ? "get back to work!" : "be chill"}
+          </span>
+        </div>
+      </div>
+
+      <div className="w-full grid grid-cols-[2fr_1fr] gap-3">
+        <button
+          onClick={toggleTimer}
+          className={`min-h-[3.25rem] rounded-xl font-semibold ${
+            isRunning
+              ? "bg-muted text-foreground hover:bg-muted/70"
+              : "bg-primary text-primary-foreground hover:bg-primary/85"
+          }`}
+        >
+          {isRunning ? "Pause" : "Start"}
+        </button>
+        <button
+          onClick={resetTimer}
+          disabled={!isRunning && !started}
+          className="min-h-[3.25rem] rounded-xl border border-border font-medium text-foreground hover:bg-muted/60 disabled:opacity-40"
+        >
+          Reset
+        </button>
+      </div>
+
+      <dl className="w-full grid grid-cols-2 divide-x divide-border border-t border-border pt-3 text-center">
+        {[
+          ["Total focus", stats.work],
+          ["Total break", stats.break],
+        ].map(([label, seconds]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="text-lg font-semibold text-foreground tabular-nums">{formatStats(seconds)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {showSettings && (
+        <BottomSheet onClose={() => setShowSettings(false)} label="Timer settings">
+          <div className="px-5 sm:pt-5 space-y-4">
+            <h3 className="font-semibold">Timer settings</h3>
+            <div className="grid grid-cols-3 gap-2">
+              {PRESETS.map((preset) => (
+                <button
+                  key={preset.work}
+                  onClick={() => setDraft(preset)}
+                  aria-pressed={draft.work === preset.work && draft.break === preset.break}
+                  className="rounded-lg border border-border py-2 text-sm tabular-nums aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                >
+                  {preset.work} / {preset.break}
+                </button>
+              ))}
             </div>
-
-            <div className="w-full max-w-sm space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">
-                    Work (min)
-                  </label>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                ["work", "Work (min)"],
+                ["break", "Break (min)"],
+              ].map(([key, label]) => (
+                <label key={key} className="block text-xs font-medium text-muted-foreground">
+                  {label}
                   <input
-                    aria-label="Work (min)"
                     type="number"
-                    value={workDuration}
-                    onChange={(e) => setWorkDuration(Number(e.target.value))}
-                    className="w-full border border-border rounded px-3 py-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none bg-background text-foreground"
+                    inputMode="numeric"
+                    min="1"
+                    value={draft[key]}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+                    className="mt-1 w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-muted-foreground mb-1">
-                    Break (min)
-                  </label>
-                  <input
-                    aria-label="Break (min)"
-                    type="number"
-                    value={breakDuration}
-                    onChange={(e) => setBreakDuration(Number(e.target.value))}
-                    className="w-full border border-border rounded px-3 py-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none bg-background text-foreground"
-                  />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  onClick={saveSettings}
-                  className="flex-1 bg-primary text-primary-foreground py-2 rounded text-sm hover:bg-primary/85 font-medium"
-                >
-                  Save
-                </button>
-                <button
-                  onClick={() => setShowSettings(false)}
-                  className="flex-1 bg-muted text-foreground py-2 rounded text-sm hover:bg-muted/70 font-medium"
-                >
-                  Cancel
-                </button>
-              </div>
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">Saving restarts the timer.</p>
+            <div className="flex gap-3">
+              <button onClick={saveSettings} className="flex-1 rounded-lg bg-primary text-primary-foreground py-2.5 text-sm font-medium">
+                Save
+              </button>
+              <button onClick={() => setShowSettings(false)} className="flex-1 rounded-lg bg-muted text-foreground py-2.5 text-sm font-medium">
+                Cancel
+              </button>
             </div>
           </div>
-        )}
-      </div>
+        </BottomSheet>
+      )}
     </div>
   );
 };

@@ -22,6 +22,8 @@ import UserSettings from "./components/UserSettings";
 import { useWorkPrefs } from "./lib/workPrefs";
 import { rememberGradeConnection } from "./lib/useLegacyGrades";
 import { tabFromUrl } from "./lib/pwa";
+import { useWarmData } from "./lib/useWarmData";
+import { clearCache } from "./lib/localCache";
 
 export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, showLog, hideHabits }) => [
   { id: "work", label: "Work", component: <WorkTracker user={user} /> },
@@ -47,6 +49,7 @@ export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, sho
 
 const Dashboard = ({ user }) => {
   const [preferences] = useWorkPrefs();
+  useWarmData(user.uid);
   const [selectedTab, setActiveTab] = useState(() => {
     const ids = buildNavItems(user, "", preferences).map((item) => item.id);
     const startTab = ids.includes(preferences.startTab) ? preferences.startTab : "work";
@@ -104,6 +107,8 @@ function App() {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (previousUid.current !== currentUser?.uid) rememberGradeConnection(previousUid.current, false);
       previousUid.current = currentUser?.uid;
+      // Signed out, here or in another tab: leave no copy of the data behind.
+      if (!currentUser) clearCache();
       setUser(currentUser);
       setLoading(false);
     });

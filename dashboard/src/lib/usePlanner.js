@@ -20,6 +20,7 @@ export function usePlanner(user, dateKeys) {
   const {
     tasks,
     isLoading: tasksLoading,
+    synced: tasksSynced,
     error: tasksError,
   } = useTaskData(user);
   const googleEvents = useGoogleEvents(user);
@@ -39,7 +40,7 @@ export function usePlanner(user, dateKeys) {
 
   const { repeatById, saveRepeat, stopRepeat } = useRepeats(user, {
     tasks,
-    ready: !tasksLoading,
+    ready: tasksSynced,
     dateKeys,
     onError: setError,
   });

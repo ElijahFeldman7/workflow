@@ -35,7 +35,7 @@ const Backlog = ({
       {groups.map((group) => (
         <div key={group.id}>
           <h4
-            className={`text-[11px] uppercase tracking-wide mb-1 ${
+            className={`text-[11px] mb-1 ${
               group.tone || "text-muted-foreground"
             }`}
           >

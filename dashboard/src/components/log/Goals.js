@@ -162,7 +162,7 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
 
 const Stat = ({ label, value }) => (
   <div>
-    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+    <p className="text-[11px] font-semibold text-muted-foreground">{label}</p>
     <p className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{value}</p>
   </div>
 );

@@ -1,9 +1,7 @@
 import { push, ref, runTransaction } from "firebase/database";
 import { database } from "../firebase";
 import { DEFAULT_SPACE_KIND, PALETTE_KEYS } from "../constants/work";
-
-const nameKey = (name) => name.normalize("NFKC").toLowerCase()
-  .replace(/&/g, " and ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+import { cleanName, spaceKey } from "./spaceNames";
 
 export function schoolYearFor(date = new Date()) {
   return date.getFullYear() - (date.getMonth() < 7 ? 1 : 0);
@@ -35,16 +33,16 @@ export function mergeStudentVueClasses(current, names, schoolYear, idFor, now) {
     }
     if (!space.archived) usedColors.add(space.color);
     if (imported?.schoolYear === schoolYear && imported.course) existing.add(imported.course);
-    if (typeof space.name === "string") existing.add(nameKey(space.name));
+    if (typeof space.name === "string") existing.add(spaceKey(space.name));
   }
 
   for (const name of names) {
-    const course = nameKey(name);
+    const course = spaceKey(name);
     if (!course || existing.has(course)) continue;
     const color = PALETTE_KEYS.find((candidate) => !usedColors.has(candidate))
       || PALETTE_KEYS[order % PALETTE_KEYS.length];
     next[idFor(course)] = {
-      name,
+      name: cleanName(name),
       kind: DEFAULT_SPACE_KIND,
       color,
       teacher: "",

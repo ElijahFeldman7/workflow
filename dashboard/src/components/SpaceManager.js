@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from "react";
 import { database } from "../firebase";
 import { useWorkData } from "../lib/useWorkData";
-import { IconButton, PencilIcon, TrashIcon, ArchiveIcon } from "./Icons";
+import { Section, linkClass } from "./SettingsUI";
+import Dropdown from "./Dropdown";
+import { duplicateGroups, mergeWrites, spaceKey } from "../lib/spaceNames";
 import { ref, push, set, update, remove, child } from "firebase/database";
 import {
   PALETTE_ENTRIES,
@@ -40,79 +42,83 @@ const ColorPicker = ({ value, onChange }) => (
   </div>
 );
 
-const SpaceForm = ({ draft, setDraft, onSave, onCancel, saveLabel }) => (
-  <div className="p-4 rounded-md border border-dashed border-border bg-muted/40">
+const inputClass =
+  "w-full mt-1 border border-border rounded-md px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40";
+const labelClass = "text-xs text-muted-foreground";
+
+const SpaceForm = ({ draft, setDraft, onSave, onCancel, saveLabel, children }) => {
+  const [more, setMore] = useState(false);
+
+  return (
+  <div className="py-4">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <div className="sm:col-span-2">
-        <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
-          Name
-        </label>
+      <div>
+        <label className={labelClass}>Name</label>
         <input
           type="text"
           value={draft.name}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           placeholder="AP Biology, Computer Team, ..."
-          className="w-full mt-1 border border-border rounded-md px-3 py-1.5 text-sm bg-background text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          className={`${inputClass} placeholder-muted-foreground`}
           aria-label="Space name"
         />
       </div>
 
       <div>
-        <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
-          Kind
-        </label>
-        <select
+        <label className={labelClass}>Kind</label>
+        <Dropdown
+          label="Space kind"
           value={draft.kind}
-          onChange={(e) => setDraft({ ...draft, kind: e.target.value })}
-          className="w-full mt-1 border border-border rounded-md px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-          aria-label="Space kind"
-        >
-          {SPACE_KINDS.map((kind) => (
-            <option key={kind.id} value={kind.id}>
-              {kind.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
-          {draft.kind === "class" ? "Teacher" : "Lead / Advisor"}
-        </label>
-        <input
-          type="text"
-          value={draft.teacher}
-          onChange={(e) => setDraft({ ...draft, teacher: e.target.value })}
-          className="w-full mt-1 border border-border rounded-md px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-          aria-label="Teacher or lead"
-        />
-      </div>
-
-      <div>
-        <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
-          Room
-        </label>
-        <input
-          type="text"
-          value={draft.room}
-          onChange={(e) => setDraft({ ...draft, room: e.target.value })}
-          className="w-full mt-1 border border-border rounded-md px-3 py-1.5 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-          aria-label="Room"
+          onChange={(kind) => setDraft({ ...draft, kind })}
+          options={SPACE_KINDS.map((kind) => ({ value: kind.id, label: kind.label }))}
+          className={`${inputClass} flex`}
         />
       </div>
 
       <div className="sm:col-span-2">
-        <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block mb-2">
-          Color
-        </label>
-        <ColorPicker
-          value={draft.color}
-          onChange={(color) => setDraft({ ...draft, color })}
-        />
+        <span className={`${labelClass} block mb-2`}>Color</span>
+        <ColorPicker value={draft.color} onChange={(color) => setDraft({ ...draft, color })} />
       </div>
+
+      <div className="sm:col-span-2">
+        <button
+          type="button"
+          onClick={() => setMore(!more)}
+          aria-expanded={more}
+          className="text-xs text-muted-foreground hover:text-foreground"
+        >
+          {more ? "Less" : "More"}
+        </button>
+      </div>
+
+      {more && (
+        <>
+          <div>
+            <label className={labelClass}>{draft.kind === "class" ? "Teacher" : "Lead / Advisor"}</label>
+            <input
+              type="text"
+              value={draft.teacher}
+              onChange={(e) => setDraft({ ...draft, teacher: e.target.value })}
+              className={inputClass}
+              aria-label="Teacher or lead"
+            />
+          </div>
+          <div>
+            <label className={labelClass}>Room</label>
+            <input
+              type="text"
+              value={draft.room}
+              onChange={(e) => setDraft({ ...draft, room: e.target.value })}
+              className={inputClass}
+              aria-label="Room"
+            />
+          </div>
+        </>
+      )}
     </div>
 
-    <div className="flex justify-end gap-2 mt-4">
+    <div className="flex flex-wrap items-center justify-end gap-2 mt-4">
+      <div className="mr-auto flex gap-4">{children}</div>
       <button
         onClick={onCancel}
         className="px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted rounded-md transition-colors"
@@ -128,10 +134,11 @@ const SpaceForm = ({ draft, setDraft, onSave, onCancel, saveLabel }) => (
       </button>
     </div>
   </div>
-);
+  );
+};
 
 const SpaceManager = ({ user }) => {
-  const { spaces, items, error, setError } = useWorkData(user);
+  const { spaces, items, synced, error, setError } = useWorkData(user);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(blankDraft);
@@ -179,6 +186,11 @@ const SpaceManager = ({ user }) => {
 
   const handleCreate = async () => {
     if (!user || draft.name.trim() === "") return;
+    if (spaces.some((space) => !space.archived && spaceKey(space.name) === spaceKey(draft.name))) {
+      setError(`"${draft.name.trim()}" is already on the list.`);
+      return;
+    }
+    setError(null);
     try {
       const newRef = push(ref(database, spacesPath));
       await set(newRef, {
@@ -243,148 +255,107 @@ const SpaceManager = ({ user }) => {
     }
   };
 
+  const duplicates = useMemo(() => duplicateGroups(spaces, counts), [spaces, counts]);
+  const extras = duplicates.reduce((sum, group) => sum + group.length - 1, 0);
+
+  const handleMerge = async () => {
+    const names = duplicates.map(([keep]) => keep.name).join(", ");
+    if (!window.confirm(`Merge duplicates of ${names}? Their work moves to one copy of each.`)) return;
+    try {
+      await update(ref(database, `users/${user.uid}`), mergeWrites(duplicates, items));
+      closeForms();
+    } catch (err) {
+      setError(err?.message || "Failed to merge");
+    }
+  };
+
   const visible = spaces.filter((space) => showArchived || !space.archived);
   const archivedCount = spaces.filter((space) => space.archived).length;
 
   return (
-    <div className="bg-card shadow rounded-md p-4 sm:p-6 transition-colors duration-200">
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-xl font-semibold text-foreground">
-          Classes &amp; Activities
-        </h2>
-        <div className="flex items-center gap-2">
-          {archivedCount > 0 && (
-            <button
-              onClick={() => setShowArchived(!showArchived)}
-              className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded transition-colors"
-            >
-              {showArchived ? "Hide" : "Show"} archived ({archivedCount})
-            </button>
-          )}
-          {!isAdding && (
-            <button
-              onClick={startAdding}
-              className="px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors font-medium"
-            >
-              Add
-            </button>
-          )}
-        </div>
-      </div>
+    <Section
+      title="Classes & activities"
+      action={
+        !isAdding && (
+          <button onClick={startAdding} className={linkClass}>
+            Add
+          </button>
+        )
+      }
+    >
+      {error && <p className="py-2.5 text-sm text-destructive">{error}</p>}
 
-      {error && (
-        <div className="bg-destructive/10 text-destructive p-3 rounded-md mb-4 text-sm">
-          {error}
+      {extras > 0 && (
+        <div className="flex items-center justify-between gap-3 py-2.5">
+          <p className="text-sm text-muted-foreground">
+            {extras} duplicate{extras === 1 ? "" : "s"}
+          </p>
+          <button onClick={handleMerge} disabled={!synced} className={linkClass}>
+            Merge
+          </button>
         </div>
       )}
 
       {isAdding && (
-        <div className="mb-4">
-          <SpaceForm
-            draft={draft}
-            setDraft={setDraft}
-            onSave={handleCreate}
-            onCancel={closeForms}
-            saveLabel="Create"
-          />
-        </div>
+        <SpaceForm draft={draft} setDraft={setDraft} onSave={handleCreate} onCancel={closeForms} saveLabel="Create" />
       )}
 
       {visible.length === 0 && !isAdding && (
-        <div className="text-muted-foreground text-center py-8 bg-muted/40 rounded-md border border-dashed border-border text-sm">
-          No classes or activities yet. Add one to start color-coding your work.
-        </div>
+        <p className="py-3 text-sm text-muted-foreground">Nothing here yet.</p>
       )}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {visible.map((space) => {
-          const color = colorOf(space.color);
-          const stats = counts.get(space.id) || { open: 0, overdue: 0 };
+      {visible.map((space) => {
+        const stats = counts.get(space.id) || { open: 0, overdue: 0 };
 
-          if (editingId === space.id) {
-            return (
-              <div key={space.id} className="sm:col-span-2 lg:col-span-3">
-                <SpaceForm
-                  draft={draft}
-                  setDraft={setDraft}
-                  onSave={handleUpdate}
-                  onCancel={closeForms}
-                  saveLabel="Save"
-                />
-              </div>
-            );
-          }
-
+        if (editingId === space.id) {
           return (
-            <div
+            <SpaceForm
               key={space.id}
-              className={`group relative min-w-0 border-l-4 ${color.bar} border border-border rounded-md p-3 ${
-                space.archived ? "opacity-50" : ""
-              } hover:border-muted-foreground/50 transition-colors`}
+              draft={draft}
+              setDraft={setDraft}
+              onSave={handleUpdate}
+              onCancel={closeForms}
+              saveLabel="Save"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`h-2.5 w-2.5 rounded-full ${color.dot} flex-shrink-0`}
-                    />
-                    <span className="font-medium text-foreground truncate">
-                      {space.name}
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-1 truncate">
-                    {[
-                      SPACE_KINDS.find((k) => k.id === space.kind)?.label,
-                      space.teacher,
-                      space.room,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                  <div className="text-xs mt-2 flex items-center gap-2">
-                    <span className="text-muted-foreground">
-                      {stats.open} open
-                    </span>
-                    {stats.overdue > 0 && (
-                      <span className="text-destructive font-medium">
-                        {stats.overdue} overdue
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-shrink-0 gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                  <IconButton
-                    onClick={() => startEditing(space)}
-                    title="Edit"
-                    label={`Edit ${space.name}`}
-                  >
-                    <PencilIcon />
-                  </IconButton>
-                  <IconButton
-                    onClick={() => handleArchive(space)}
-                    title={space.archived ? "Unarchive" : "Archive"}
-                    label={`${space.archived ? "Unarchive" : "Archive"} ${
-                      space.name
-                    }`}
-                  >
-                    <ArchiveIcon />
-                  </IconButton>
-                  <IconButton
-                    onClick={() => handleDelete(space)}
-                    danger
-                    title="Delete"
-                    label={`Delete ${space.name}`}
-                  >
-                    <TrashIcon />
-                  </IconButton>
-                </div>
-              </div>
-            </div>
+              <button onClick={() => handleArchive(space)} className="text-sm text-muted-foreground hover:text-foreground">
+                {space.archived ? "Unarchive" : "Archive"}
+              </button>
+              <button onClick={() => handleDelete(space)} className="text-sm text-destructive hover:underline">
+                Delete
+              </button>
+            </SpaceForm>
           );
-        })}
-      </div>
-    </div>
+        }
+
+        const details = [space.teacher, space.room].filter(Boolean).join(" · ");
+        return (
+          <button
+            key={space.id}
+            onClick={() => startEditing(space)}
+            aria-label={`Edit ${space.name}`}
+            className={`w-full flex items-center gap-3 py-2.5 min-h-[3rem] text-left ${space.archived ? "opacity-50" : ""}`}
+          >
+            <span className={`h-2.5 w-2.5 flex-shrink-0 rounded-full ${colorOf(space.color).dot}`} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm text-foreground">{space.name}</span>
+              {details && <span className="block truncate text-xs text-muted-foreground">{details}</span>}
+            </span>
+            <span className={`text-xs ${stats.overdue > 0 ? "text-destructive" : "text-muted-foreground"}`}>
+              {stats.overdue > 0 ? `${stats.overdue} overdue` : stats.open > 0 ? `${stats.open} open` : ""}
+            </span>
+          </button>
+        );
+      })}
+
+      {archivedCount > 0 && (
+        <button
+          onClick={() => setShowArchived(!showArchived)}
+          className="w-full py-2.5 text-left text-xs text-muted-foreground hover:text-foreground"
+        >
+          {showArchived ? "Hide" : "Show"} archived ({archivedCount})
+        </button>
+      )}
+    </Section>
   );
 };
 

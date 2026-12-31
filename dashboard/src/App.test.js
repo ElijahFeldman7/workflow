@@ -373,12 +373,22 @@ describe("App component", () => {
         expect(screen.getByText("B", { exact: true })).toHaveClass("text-red-700");
         fireEvent.click(screen.getByRole("button", { name: "Show edits" }));
 
+        // Clearing the points earned takes the assignment out of the grade.
+        fireEvent.change(screen.getByLabelText("Earned points for Quiz"), { target: { value: "" } });
+        expect(screen.getByText("Quiz", { selector: "p" })).toHaveClass("line-through");
+        expect(screen.getByText("No projection")).toBeVisible();
+        fireEvent.change(screen.getByLabelText("Earned points for Quiz"), { target: { value: "92.5" } });
+
         fireEvent.click(screen.getByRole("button", { name: "Add assignment" }));
-        fireEvent.change(screen.getByLabelText("Assignment name"), { target: { value: "Practice" } });
         fireEvent.paste(screen.getByLabelText("Earned points for new assignment"), {
           clipboardData: { getData: () => "14/15" },
         });
-        fireEvent.click(screen.getByRole("button", { name: "Add", exact: true }));
+        fireEvent.change(screen.getByLabelText("Assignment name"), { target: { value: "Practice" } });
+        // Leaving the row turns it into an ordinary assignment.
+        fireEvent.focusOut(screen.getByLabelText("Assignment name"));
+        expect(screen.queryByLabelText("Assignment name")).not.toBeInTheDocument();
+        expect(screen.getByText("Practice", { selector: "p" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "Remove Practice" })).toBeVisible();
         expect(screen.getByLabelText("Earned points for Practice")).toHaveValue("14");
         expect(screen.getByLabelText("Possible points for Practice")).toHaveValue("15");
         expect(global.fetch).toHaveBeenCalledTimes(1);

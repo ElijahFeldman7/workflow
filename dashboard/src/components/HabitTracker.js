@@ -6,7 +6,7 @@ import { useWorkPrefs } from "../lib/workPrefs";
 
 // Habits can move into the Log tab, which adds streaks, heatmaps and goals.
 const CopyToLog = ({ user }) => {
-  const { importHabits, isLoading } = useLog(user);
+  const { importHabits, synced } = useLog(user);
   const [, setPref] = useWorkPrefs();
   const [state, setState] = useState({ busy: false, result: null, error: "" });
 
@@ -33,7 +33,7 @@ const CopyToLog = ({ user }) => {
       {!state.result && (
         <button
           onClick={copy}
-          disabled={state.busy || isLoading}
+          disabled={state.busy || !synced}
           className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-50"
         >
           {state.busy ? "Copying…" : "Copy to Log"}
@@ -242,7 +242,7 @@ const HabitTracker = ({ user }) => {
       </div>
 
       <div className="grid grid-cols-[minmax(4.75rem,1.5fr)_repeat(7,minmax(0,1fr))] gap-1 sm:gap-2 mb-4">
-        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider self-end pb-1 sm:pl-2 truncate">
+        <div className="text-xs font-semibold text-muted-foreground self-end pb-1 sm:pl-2 truncate">
           {isEditing ? "Editing Mode" : "Habit"}
         </div>
         {days.map((day, i) => (

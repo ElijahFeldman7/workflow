@@ -1,52 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
-import { ref, onValue } from "firebase/database";
-import { database } from "../firebase";
+import { useMemo, useState } from "react";
 import { normalizeItem, normalizeSpace } from "../constants/work";
+import { useCachedValue } from "./useCachedValue";
 
 export function useWorkData(user) {
-  const [spaces, setSpaces] = useState([]);
-  const [items, setItems] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const spacesNode = useCachedValue(user?.uid, "spaces", (err) =>
+    setError(err?.message || "Failed to load classes")
+  );
+  const itemsNode = useCachedValue(user?.uid, "work", (err) =>
+    setError(err?.message || "Failed to load work")
+  );
+  const rawSpaces = spacesNode.value;
+  const rawItems = itemsNode.value;
+  const synced = spacesNode.synced && itemsNode.synced;
+  const isLoading = rawItems === undefined && !error;
 
-  useEffect(() => {
-    if (!user) return undefined;
+  const spaces = useMemo(
+    () =>
+      Object.entries(rawSpaces || {})
+        .map(([key, value]) => normalizeSpace(key, value))
+        .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt),
+    [rawSpaces]
+  );
 
-    const unsubscribeSpaces = onValue(
-      ref(database, `users/${user.uid}/spaces`),
-      (snapshot) => {
-        const data = snapshot.val();
-        const loaded = data
-          ? Object.entries(data).map(([key, value]) => normalizeSpace(key, value))
-          : [];
-        loaded.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
-        setSpaces(loaded);
-      },
-      (err) => setError(err?.message || "Failed to load classes")
-    );
-
-    const unsubscribeItems = onValue(
-      ref(database, `users/${user.uid}/work`),
-      (snapshot) => {
-        const data = snapshot.val();
-        setItems(
-          data
-            ? Object.entries(data).map(([key, value]) => normalizeItem(key, value))
-            : []
-        );
-        setIsLoading(false);
-      },
-      (err) => {
-        setError(err?.message || "Failed to load work");
-        setIsLoading(false);
-      }
-    );
-
-    return () => {
-      if (typeof unsubscribeSpaces === "function") unsubscribeSpaces();
-      if (typeof unsubscribeItems === "function") unsubscribeItems();
-    };
-  }, [user]);
+  const items = useMemo(
+    () =>
+      Object.entries(rawItems || {}).map(([key, value]) => normalizeItem(key, value)),
+    [rawItems]
+  );
 
   const spaceById = useMemo(() => {
     const map = new Map();
@@ -59,5 +40,5 @@ export function useWorkData(user) {
     [spaces]
   );
 
-  return { spaces, activeSpaces, spaceById, items, isLoading, error, setError };
+  return { spaces, activeSpaces, spaceById, items, isLoading, synced, error, setError };
 }

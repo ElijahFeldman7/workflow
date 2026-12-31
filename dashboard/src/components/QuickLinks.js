@@ -139,7 +139,7 @@ const QuickLinks = ({ user }) => {
             ) : (
               <div className="block h-full p-4 bg-background border border-dashed border-border rounded">
                 <div className="mb-3">
-                  <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
+                  <label className="text-[10px] text-muted-foreground font-bold">
                     Title
                   </label>
                   <input
@@ -153,7 +153,7 @@ const QuickLinks = ({ user }) => {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
+                  <label className="text-[10px] text-muted-foreground font-bold">
                     URL
                   </label>
                   <input

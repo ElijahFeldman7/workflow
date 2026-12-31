@@ -31,6 +31,7 @@ const inWorkout = (exercise) => ({ ...exercise, group: "Workout" });
 const mockLog = (overrides = {}) => {
   const log = {
     isLoading: false,
+    synced: true,
     error: null,
     clearError: jest.fn(),
     exercises: [],

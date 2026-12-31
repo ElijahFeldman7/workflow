@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { ref, push, set, update, remove, child } from "firebase/database";
 import { database } from "../firebase";
 import { PALETTE_KEYS } from "../constants/work";
+import { spaceKey } from "./spaceNames";
 
 export function useWorkWrites(user, spaces, onError) {
   const [pending, setPending] = useState(() => new Map());
@@ -69,6 +70,9 @@ export function useWorkWrites(user, spaces, onError) {
 
   const createSpace = useCallback(
     async (name) => {
+      const existing = spaces.find((space) => spaceKey(space.name) === spaceKey(name));
+      if (existing) return existing.id;
+
       const used = new Set(spaces.map((space) => space.color));
       const color =
         PALETTE_KEYS.find((key) => !used.has(key)) ||

@@ -1,39 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ref, onValue, push, set, update, remove, get } from "firebase/database";
+import { useCallback, useMemo, useState } from "react";
+import { ref, push, set, update, remove, get } from "firebase/database";
 import { database } from "../firebase";
 import { dateKeyOf, habitsToCopy, noonOf, normalizeExercise, normalizeSets, sortExercises } from "./log";
 import { normalizeGoal } from "./logStats";
+import { useCachedValue } from "./useCachedValue";
 
 export function useLog(user) {
   const uid = user?.uid;
-  const [rawExercises, setRawExercises] = useState(null);
-  const [rawSets, setRawSets] = useState(null);
-  const [rawGoals, setRawGoals] = useState({});
-  const [rawGroups, setRawGroups] = useState({});
   const [error, setError] = useState(null);
-
-  useEffect(() => {
-    if (!uid) return undefined;
-    const fail = (err) => setError(err?.message || "Could not load your log");
-    const offExercises = onValue(
-      ref(database, `users/${uid}/exercises`),
-      (snapshot) => setRawExercises(snapshot.val() || {}),
-      fail
-    );
-    const offSets = onValue(
-      ref(database, `users/${uid}/sets`),
-      (snapshot) => setRawSets(snapshot.val() || {}),
-      fail
-    );
-    const offGoals = onValue(ref(database, `users/${uid}/goals`), (snapshot) => setRawGoals(snapshot.val() || {}), fail);
-    const offGroups = onValue(ref(database, `users/${uid}/logGroups`), (snapshot) => setRawGroups(snapshot.val() || {}), fail);
-    return () => {
-      offExercises();
-      offSets();
-      offGoals();
-      offGroups();
-    };
-  }, [uid]);
+  const fail = (err) => setError(err?.message || "Could not load your log");
+  const exercisesNode = useCachedValue(uid, "exercises", fail);
+  const setsNode = useCachedValue(uid, "sets", fail);
+  const goalsNode = useCachedValue(uid, "goals", fail);
+  const groupsNode = useCachedValue(uid, "logGroups", fail);
+  const rawExercises = exercisesNode.value;
+  const rawSets = setsNode.value;
+  const rawGoals = goalsNode.value;
+  const rawGroups = groupsNode.value;
+  const synced = [exercisesNode, setsNode, goalsNode, groupsNode].every((node) => node.synced);
 
   const setsById = useMemo(() => {
     const out = {};
@@ -233,7 +217,8 @@ export function useLog(user) {
     patchGoal,
     deleteGoal,
     endEntry,
-    isLoading: rawExercises === null || rawSets === null,
+    isLoading: rawExercises === undefined || rawSets === undefined,
+    synced,
     error,
     clearError: () => setError(null),
     exercises,

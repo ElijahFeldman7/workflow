@@ -1,33 +1,18 @@
-import { useEffect, useState } from "react";
-import { ref, onValue } from "firebase/database";
-import { database } from "../firebase";
+import { useMemo, useState } from "react";
 import { normalizeTask } from "../constants/task";
+import { useCachedValue } from "./useCachedValue";
 
 export function useTaskData(user) {
-  const [tasks, setTasks] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const { value, synced } = useCachedValue(user?.uid, "tasks", (err) =>
+    setError(err?.message || "Failed to load tasks")
+  );
 
-  useEffect(() => {
-    if (!user) return undefined;
+  const tasks = useMemo(
+    () =>
+      Object.entries(value || {}).map(([key, raw]) => normalizeTask(key, raw)),
+    [value]
+  );
 
-    return onValue(
-      ref(database, `users/${user.uid}/tasks`),
-      (snapshot) => {
-        const data = snapshot.val();
-        setTasks(
-          data
-            ? Object.entries(data).map(([key, value]) => normalizeTask(key, value))
-            : []
-        );
-        setIsLoading(false);
-      },
-      (err) => {
-        setError(err?.message || "Failed to load tasks");
-        setIsLoading(false);
-      }
-    );
-  }, [user]);
-
-  return { tasks, isLoading, error, setError };
+  return { tasks, isLoading: value === undefined && !error, synced, error, setError };
 }

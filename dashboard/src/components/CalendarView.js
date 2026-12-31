@@ -138,6 +138,12 @@ const CalendarView = ({ user }) => {
     setAnchor(key);
   };
 
+  // Clicking the selected day again puts its list away.
+  const toggleDay = (key) => {
+    if (key === selected) setSelected("");
+    else pickDay(key);
+  };
+
   const onToday = isWeek
     ? weekDays.some((day) => day.key === today)
     : year === fromDateKey(today).getFullYear() &&
@@ -180,7 +186,7 @@ const CalendarView = ({ user }) => {
   return (
     <div className="max-w-5xl mx-auto space-y-4">
       <div className="bg-card shadow rounded-md p-3 sm:p-6 transition-colors duration-200">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pb-3 sm:pb-4">
+        <div className="flex items-center justify-between gap-2 pb-3 sm:pb-4">
           <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => step(-1)}
@@ -205,87 +211,14 @@ const CalendarView = ({ user }) => {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
-            {gcal.connected && (
-              <button
-                onClick={gcal.needsAuth ? gcal.connectGoogle : gcal.syncNow}
-                disabled={gcal.status === "syncing"}
-                title={
-                  gcal.needsAuth
-                    ? "Reconnect Google Calendar"
-                    : `Sync with ${gcal.config.calendarName || "Google Calendar"}`
-                }
-                aria-label="Sync with Google Calendar"
-                className={`p-1.5 rounded transition-colors ${
-                  gcal.status === "error"
-                    ? "text-destructive hover:bg-muted/60"
-                    : "text-muted-foreground hover:bg-muted/60"
-                }`}
-              >
-                <svg
-                  className={`w-4 h-4 ${
-                    gcal.status === "syncing" ? "animate-spin" : ""
-                  }`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
-                </svg>
-              </button>
-            )}
             {!onToday && (
               <button
                 onClick={goToToday}
-                className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded"
+                className="ml-auto text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded"
               >
                 today
               </button>
             )}
-            <div className="flex rounded overflow-hidden border border-border">
-              {SOURCES.map((source) => (
-                <button
-                  key={source.id}
-                  onClick={() =>
-                    setSources((current) =>
-                      current.includes(source.id)
-                        ? current.filter((id) => id !== source.id)
-                        : [...current, source.id]
-                    )
-                  }
-                  aria-pressed={sources.includes(source.id)}
-                  className={`px-2.5 py-1 text-xs transition-colors ${
-                    sources.includes(source.id)
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-muted/60"
-                  }`}
-                >
-                  {source.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex rounded overflow-hidden border border-border">
-              {["month", "week"].map((view) => (
-                <button
-                  key={view}
-                  onClick={() => setPref("calendarView", view)}
-                  aria-pressed={prefs.calendarView === view}
-                  className={`px-2.5 py-1 text-xs transition-colors ${
-                    prefs.calendarView === view
-                      ? "bg-muted text-foreground"
-                      : "text-muted-foreground hover:bg-muted/60"
-                  }`}
-                >
-                  {view}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
 
         {error && (
@@ -341,6 +274,7 @@ const CalendarView = ({ user }) => {
             today={today}
             selected={selected}
             onSelectDay={setSelected}
+            onToggleDay={(key) => setSelected(key === selected ? "" : key)}
           />
           </div>
         )}
@@ -370,7 +304,7 @@ const CalendarView = ({ user }) => {
                 return (
                   <div
                     key={day.key}
-                    onClick={() => pickDay(day.key)}
+                    onClick={() => toggleDay(day.key)}
                     className={`min-w-0 min-h-[3.25rem] sm:min-h-[5.5rem] p-1 sm:p-1.5 text-left align-top cursor-pointer transition-colors ${
                       day.inMonth ? "bg-card" : "bg-muted/30"
                     } ${isSelected ? "ring-1 ring-inset ring-ring" : "hover:bg-muted/40"}`}
@@ -379,7 +313,7 @@ const CalendarView = ({ user }) => {
                       <button
                         onClick={(event) => {
                           event.stopPropagation();
-                          pickDay(day.key);
+                          toggleDay(day.key);
                         }}
                         aria-label={longDayLabel(day.key)}
                         aria-pressed={isSelected}
@@ -441,9 +375,84 @@ const CalendarView = ({ user }) => {
             </div>
           </>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+            <div className="flex rounded overflow-hidden border border-border">
+              {SOURCES.map((source) => (
+                <button
+                  key={source.id}
+                  onClick={() =>
+                    setSources((current) =>
+                      current.includes(source.id)
+                        ? current.filter((id) => id !== source.id)
+                        : [...current, source.id]
+                    )
+                  }
+                  aria-pressed={sources.includes(source.id)}
+                  className={`px-2.5 py-1 text-xs transition-colors ${
+                    sources.includes(source.id)
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  {source.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+            {gcal.connected && (
+              <button
+                onClick={gcal.needsAuth ? gcal.connectGoogle : gcal.syncNow}
+                disabled={gcal.status === "syncing"}
+                title={
+                  gcal.needsAuth
+                    ? "Reconnect Google Calendar"
+                    : `Sync with ${gcal.config.calendarName || "Google Calendar"}`
+                }
+                aria-label="Sync with Google Calendar"
+                className={`p-1.5 rounded transition-colors ${
+                  gcal.status === "error"
+                    ? "text-destructive hover:bg-muted/60"
+                    : "text-muted-foreground hover:bg-muted/60"
+                }`}
+              >
+                <svg
+                  className={`w-4 h-4 ${
+                    gcal.status === "syncing" ? "animate-spin" : ""
+                  }`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                  />
+                </svg>
+              </button>
+            )}
+            <div className="flex rounded overflow-hidden border border-border">
+              {["month", "week"].map((view) => (
+                <button
+                  key={view}
+                  onClick={() => setPref("calendarView", view)}
+                  aria-pressed={prefs.calendarView === view}
+                  className={`px-2.5 py-1 text-xs transition-colors ${
+                    prefs.calendarView === view
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  {view}
+                </button>
+              ))}
+            </div>
+            </div>
+        </div>
       </div>
 
-      {!isLoading && (
+      {!isLoading && selected && (
         <div className="bg-card shadow rounded-md p-4 sm:p-6 transition-colors duration-200">
           <div className="flex items-baseline justify-between pb-4">
             <h3 className="text-sm font-medium text-foreground">

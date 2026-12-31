@@ -117,6 +117,11 @@ test("ticking an item moves it to Done without waiting on the server", () => {
   expect(screen.getByText("Cell lab writeup").className).toMatch("line-through");
 });
 
+const pick = (label, option) => {
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: option }));
+};
+
 test("the details strip writes just the field you touched", () => {
   render(<WorkTracker user={user} />);
 
@@ -124,12 +129,10 @@ test("the details strip writes just the field you touched", () => {
     screen.getByRole("button", { name: /Edit Cell lab writeup/i })
   );
 
-  fireEvent.change(screen.getByLabelText("Type"), { target: { value: "quiz" } });
+  pick("Type", "Quiz");
   expect(update).toHaveBeenCalledWith(expect.anything(), { type: "quiz" });
 
-  fireEvent.change(screen.getByLabelText("Priority"), {
-    target: { value: "low" },
-  });
+  pick("Priority", /^low$/i);
   expect(update).toHaveBeenCalledWith(expect.anything(), { priority: "low" });
 });
 
@@ -200,9 +203,7 @@ test("the calendar's day panel can add, edit and delete", () => {
   expect(screen.getByPlaceholderText(/Add to today/i)).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /Edit Activity Fair/i }));
-  fireEvent.change(screen.getByLabelText("Priority"), {
-    target: { value: "high" },
-  });
+  pick("Priority", /^high$/i);
   expect(update).toHaveBeenCalledWith(expect.anything(), { priority: "high" });
 
   expect(

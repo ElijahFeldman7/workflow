@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import BottomSheet from "./BottomSheet";
 import { useWorkPrefs } from "../lib/workPrefs";
+import { useSwipeDown } from "../lib/useSwipeDown";
 
 // Phone-only tab bar. The first few tabs sit at the bottom within thumb
 // reach; everything else, plus settings and sign out, is under "More".
@@ -59,6 +60,7 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
   const { primary, rest } = splitTabs(navItems, prefs.tabOrder);
   const moreActive = activeTab === "settings" || rest.some((item) => item.id === activeTab);
 
+  const tray = useSwipeDown(() => stopEditing());
   const endPress = useRef(null);
   const skipClick = useRef(false);
   const swapRef = useRef(null);
@@ -276,12 +278,17 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
       {editing && (
         <div className="lg:hidden fixed inset-0 z-40 flex items-end bg-black/40 backdrop-blur-sm" onClick={stopEditing}>
           <div
+            ref={tray.ref}
+            style={{ transform: tray.drag ? `translateY(${tray.drag}px)` : undefined }}
             role="dialog"
             aria-label="Edit tabs"
             className="tab-tray w-full px-3 pb-[calc(4.25rem+env(safe-area-inset-bottom))] select-none"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="rounded-2xl bg-card text-foreground shadow-lg p-3">
+              <div data-sheet-handle className="-mt-3 flex justify-center pt-3 pb-3 touch-none">
+                <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
+              </div>
               <div className="flex items-center justify-between px-1">
                 <button onClick={() => setPref("tabOrder", [])} className="py-1 text-sm text-muted-foreground">
                   Reset
@@ -294,7 +301,7 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
               <p className="mt-1 mb-2 text-center text-xs text-muted-foreground">
                 Drag a tab onto another to swap them, or tap one and then the other.
               </p>
-              <div className="grid grid-cols-4 gap-1">
+              <div data-no-drag className="grid grid-cols-4 gap-1">
                 {rest.map((item, index) => (
                   <button
                     key={item.id}

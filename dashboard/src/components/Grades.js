@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "./Icons";
 import { STUDENTVUE, courseKey, fcpsLetter, gradeTrend, parseScore, projectCourseGrade, readGradebook, recentGrades } from "../lib/grades";
 import GradeTrend from "./GradeTrend";
+import Dropdown from "./Dropdown";
 import { loadSavedGrades, rememberGradeConnection, saveGrades, shouldReconnectGrades, useLegacyGrades } from "../lib/useLegacyGrades";
 import { schoolYearFor, syncStudentVueClasses } from "../lib/studentvueClasses";
 
@@ -44,13 +45,16 @@ function GradeValue({ percent, mark, projected = false }) {
   );
 }
 
+// StudentVUE spells it out, which doesn't fit in a score box.
+const shortScore = (score) => (/^not (yet )?graded$/i.test(String(score).trim()) ? "NG" : score);
+
 function scoreLabel({ earned, possible, score }) {
   if (earned !== null && possible !== null) return `${earned}/${possible}`;
-  if (score) return score;
+  if (score) return shortScore(score);
   return possible === null ? "—" : `—/${possible}`;
 }
 
-function ScoreInputs({ name, values, onChange, readOnly = false, actual, postedScore }) {
+function ScoreInputs({ name, values, onChange, readOnly = false, actual, postedScore, autoFocus = false }) {
   const paste = (event) => {
     const [earned, possible, extra] = event.clipboardData.getData("text").split("/").map((part) => part.trim());
     if (readOnly || extra !== undefined || !parseScore({ earned, possible })) return;
@@ -64,6 +68,7 @@ function ScoreInputs({ name, values, onChange, readOnly = false, actual, postedS
         <span key={field} className="contents">
           {field === "possible" && <span aria-hidden="true" className="text-sm text-muted-foreground">/</span>}
           <input
+            autoFocus={autoFocus && field === "earned"}
             type="text"
             inputMode="decimal"
             autoComplete="off"
@@ -77,7 +82,10 @@ function ScoreInputs({ name, values, onChange, readOnly = false, actual, postedS
               if (/^\d*\.?\d*$/.test(value)) onChange({ ...values, [field]: value });
             }}
             onPaste={paste}
-            className="h-9 w-12 rounded bg-transparent px-0.5 text-center text-base text-foreground outline-none placeholder:text-muted-foreground focus:bg-muted/60 focus:ring-1 focus:ring-border sm:w-14"
+            className={`h-9 w-12 rounded px-0.5 text-center text-base text-foreground outline-none placeholder:text-muted-foreground focus:bg-muted/60 focus:ring-1 focus:ring-border sm:w-14 ${
+              // A quiet fill marks a box still waiting for a number.
+              !readOnly && (values[field] ?? "") === "" && !(field === "earned" && postedScore) ? "bg-muted/60" : "bg-transparent"
+            }`}
           />
         </span>
       ))}
@@ -85,51 +93,22 @@ function ScoreInputs({ name, values, onChange, readOnly = false, actual, postedS
   );
 }
 
-function NewAssignment({ categories, onAdd, onCancel }) {
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState(categories[0]?.name || "");
-  const [values, setValues] = useState({ earned: "", possible: "" });
-  const score = parseScore(values);
-
-  return (
-    <form className="grid gap-2 border-b border-border py-3" onSubmit={(event) => {
-      event.preventDefault();
-      if (score) onAdd({ name: name.trim() || "New assignment", category, ...score });
-    }}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <input
-          autoFocus
-          aria-label="Assignment name"
-          placeholder="Assignment name"
-          className={`${input} text-base`}
-          maxLength={150}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <ScoreInputs name="new assignment" values={values} onChange={setValues} />
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        {categories.length > 1 && (
-          <select className={`${input} mr-auto max-w-full`} aria-label="Assignment category" value={category}
-            onChange={(event) => setCategory(event.target.value)}>
-            {categories.map(({ name: label }) => <option key={label}>{label}</option>)}
-          </select>
-        )}
-        <button type="submit" className={`${quiet} text-primary`} disabled={!score}>Add</button>
-        <button type="button" className={quiet} onClick={onCancel}>Cancel</button>
-      </div>
-    </form>
-  );
-}
-
-function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onRemove, onReset, onBack, loading }) {
-  const [adding, setAdding] = useState(false);
+function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onChangeAdded, onRemove, onReset, onBack, loading }) {
+  // The row just added takes the cursor.
+  const [newId, setNewId] = useState(null);
   const [actualOnly, setActualOnly] = useState(false);
   const assignments = course.assignments || [];
   const categoryOptions = course.categories || [];
   const edits = {};
+  const dropped = new Set();
   for (const assignment of assignments) {
-    const score = scenario.scores[assignment.id] && parseScore(scenario.scores[assignment.id]);
+    const draft = scenario.scores[assignment.id];
+    let score = draft && parseScore(draft);
+    // Clearing the points earned takes a graded assignment out of the grade.
+    if (draft && draft.earned === "" && assignment.earned !== null && assignment.possible !== null) {
+      score = { earned: 0, possible: 0 };
+      dropped.add(assignment.id);
+    }
     if (score && (score.earned !== assignment.earned || score.possible !== assignment.possible)) {
       edits[assignment.id] = score;
     }
@@ -163,17 +142,15 @@ function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onRemove, on
       {course.assignments ? (
         <>
           <div className="flex flex-wrap items-center gap-1 border-b border-border">
-            <button className={`${quiet} mr-auto min-h-9 text-primary`} type="button" onClick={() => {
+            <button className={`${quiet} mr-auto min-h-9`} type="button" onClick={() => {
               setActualOnly(false);
-              setAdding(!adding);
-            }}
-              aria-expanded={adding}>Add assignment</button>
+              setNewId(onAdd({ name: "", category: categoryOptions[0]?.name || "", earned: "", possible: "" }));
+            }}>Add assignment</button>
             {!showingActual && hasEdits && projection === null && (
               <span className="text-xs text-muted-foreground" role="status">No projection</span>
             )}
             {hasDrafts && <>
               <button type="button" className={quiet} aria-pressed={showingActual} onClick={() => {
-                setAdding(false);
                 setActualOnly(!showingActual);
               }}>{showingActual ? "Show edits" : "Show actual"}</button>
               <button type="button" className={quiet} onClick={() => {
@@ -182,26 +159,58 @@ function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onRemove, on
               }}>Reset edits</button>
             </>}
           </div>
-          {adding && <NewAssignment categories={categoryOptions} onAdd={(assignment) => {
-            onAdd(assignment);
-            setAdding(false);
-          }} onCancel={() => setAdding(false)} />}
           <ul className="divide-y divide-border">
-            {(showingActual ? assignments : [...scenario.added, ...assignments]).map((assignment) => {
+            {(showingActual ? assignments : [...[...scenario.added].reverse(), ...assignments]).map((assignment) => {
               const edit = scenario.scores[assignment.id];
               const actual = edits[assignment.id] ? `Actual ${scoreLabel(assignment)}` : undefined;
+              const label = assignment.name || "new assignment";
+              // Your own row has entry fields until it has both numbers and you move on.
+              const entering = assignment.local && !assignment.entered;
+              const enter = () => {
+                if (entering && parseScore(edit || assignment)) onChangeAdded(assignment.id, { entered: true });
+              };
               return (
-                <li key={assignment.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-0.5">
+                <li key={assignment.id}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) enter();
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") enter();
+                  }}
+                  className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 ${
+                  // A faint tint sets your own rows apart from StudentVUE's.
+                  entering ? "bg-muted/40 px-2 py-2" : "py-0.5"
+                }`}>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                    <p className="break-words text-sm font-medium" title={assignment.category || undefined}>{assignment.name}</p>
+                    {entering ? (
+                      <input
+                        aria-label="Assignment name"
+                        placeholder="Assignment name"
+                        maxLength={150}
+                        value={assignment.name}
+                        onChange={(event) => onChangeAdded(assignment.id, { name: event.target.value })}
+                        className={`${input} flex-1 outline-none focus:border-muted-foreground/60`}
+                      />
+                    ) : (
+                      <p className={`break-words text-sm font-medium ${!showingActual && dropped.has(assignment.id) ? "line-through text-muted-foreground" : ""}`}>{assignment.name || "New assignment"}</p>
+                    )}
+                    {!entering && assignment.category && (
+                      <span className="text-xs text-muted-foreground/80">{assignment.category}</span>
+                    )}
+                    {entering && categoryOptions.length > 1 && (
+                      <Dropdown label="Assignment category" value={assignment.category}
+                        onChange={(category) => onChangeAdded(assignment.id, { category })}
+                        options={categoryOptions.map(({ name: option }) => ({ value: option, label: option }))}
+                        className="max-w-[9rem] rounded px-1 py-1 text-xs text-muted-foreground" />
+                    )}
                     {!showingActual && actual && <span className="text-xs text-muted-foreground">{actual}</span>}
                     {assignment.local && (
                       <button type="button" className="min-h-7 text-xs text-muted-foreground hover:text-destructive"
-                        aria-label={`Remove ${assignment.name}`} onClick={() => onRemove(assignment.id)}>Remove</button>
+                        aria-label={`Remove ${label}`} onClick={() => onRemove(assignment.id)}>Remove</button>
                     )}
                   </div>
-                  <ScoreInputs name={assignment.name} values={showingActual ? assignment : edit || assignment}
-                    readOnly={showingActual} actual={actual} postedScore={assignment.earned === null ? assignment.score : ""}
+                  <ScoreInputs name={label} autoFocus={assignment.id === newId} values={showingActual ? assignment : edit || assignment}
+                    readOnly={showingActual} actual={actual} postedScore={assignment.earned === null ? shortScore(assignment.score) : ""}
                     onChange={(value) => onEdit(assignment.id, value)} />
                   {assignment.comment && (
                     <details className="col-span-2 pb-1 text-xs text-muted-foreground">
@@ -495,7 +504,12 @@ export default function Grades({ user, active = true, showGraph = false }) {
   const addAssignment = (assignment) => {
     const id = `local:${nextAssignmentId.current++}`;
     updateScenario((state) => ({ ...state, added: [...state.added, { ...assignment, id, local: true }] }));
+    return id;
   };
+  const changeAdded = (id, changes) => updateScenario((state) => ({
+    ...state,
+    added: state.added.map((assignment) => (assignment.id === id ? { ...assignment, ...changes } : assignment)),
+  }));
   const removeAssignment = (id) => updateScenario((state) => {
     const scores = { ...state.scores };
     delete scores[id];
@@ -516,6 +530,7 @@ export default function Grades({ user, active = true, showGraph = false }) {
           showGraph={showGraph}
           onEdit={editScore}
           onAdd={addAssignment}
+          onChangeAdded={changeAdded}
           onRemove={removeAssignment}
           onReset={() => updateScenario(() => emptyScenario)}
           onBack={() => setSelected(null)}

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSwipeDown } from "../lib/useSwipeDown";
 
-const CLOSE_DISTANCE = 110; // px dragged down that closes the sheet
-const CLOSE_SPEED = 0.6; // px/ms flick that closes it regardless of distance
 const DURATION = 220;
 
 const reducedMotion = () =>
@@ -12,10 +11,6 @@ const reducedMotion = () =>
 // to dismiss; a short drag springs back.
 const BottomSheet = ({ onClose, label, children, className = "", zIndex = "z-[60]", maxWidth = "sm:max-w-md", padBottom = "pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5", lockScroll = true }) => {
   const [shown, setShown] = useState(false);
-  const [drag, setDrag] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const panel = useRef(null);
-  const start = useRef(null);
   const closing = useRef(false);
 
   useEffect(() => {
@@ -41,30 +36,7 @@ const BottomSheet = ({ onClose, label, children, className = "", zIndex = "z-[60
     };
   }, [close, lockScroll]);
 
-  const onTouchStart = (event) => {
-    const fromHandle = event.target.closest?.("[data-sheet-handle]");
-    const atTop = (panel.current?.scrollTop || 0) <= 0;
-    if (!fromHandle && (!atTop || event.target.closest?.("input, textarea, select, [data-no-drag]"))) return;
-    start.current = { y: event.touches[0].clientY, t: Date.now() };
-  };
-  const onTouchMove = (event) => {
-    if (!start.current) return;
-    const dy = event.touches[0].clientY - start.current.y;
-    if (dy <= 0) {
-      if (dragging) setDrag(0);
-      return;
-    }
-    setDragging(true);
-    setDrag(dy);
-  };
-  const onTouchEnd = () => {
-    if (!start.current) return;
-    const speed = drag / Math.max(1, Date.now() - start.current.t);
-    start.current = null;
-    setDragging(false);
-    if (drag > CLOSE_DISTANCE || (drag > 30 && speed > CLOSE_SPEED)) close();
-    else setDrag(0);
-  };
+  const { ref: swipeRef, drag, dragging } = useSwipeDown(close);
 
   const motion = reducedMotion() ? "" : dragging ? "" : `transition-transform duration-200 ease-out`;
   const offset = shown ? drag : null;
@@ -77,21 +49,18 @@ const BottomSheet = ({ onClose, label, children, className = "", zIndex = "z-[60
       onClick={close}
     >
       <div
-        ref={panel}
+        ref={swipeRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
         onClick={(event) => event.stopPropagation()}
-        onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
-        onTouchEnd={onTouchEnd}
         style={{
           transform: offset === null ? "translateY(100%)" : `translateY(${offset}px)`,
           opacity: shown || dragging ? 1 : 0.98,
         }}
         className={`w-full ${maxWidth} max-h-[90dvh] overflow-y-auto overscroll-contain bg-card text-foreground rounded-t-2xl sm:rounded-2xl shadow-xl ${padBottom} sm:!transform-none ${motion} ${className}`}
       >
-        <div data-sheet-handle className="sticky top-0 z-10 flex justify-center pt-2.5 pb-2 bg-card sm:hidden cursor-grab touch-none">
+        <div data-sheet-handle className="sticky top-0 z-10 flex justify-center pt-3 pb-4 bg-card sm:hidden cursor-grab touch-none">
           <span className="h-1 w-10 rounded-full bg-muted-foreground/30" />
         </div>
         {children}
