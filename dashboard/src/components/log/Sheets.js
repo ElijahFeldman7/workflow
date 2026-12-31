@@ -86,8 +86,10 @@ export const BetterToggle = ({ kind, value, onChange }) => (
 );
 
 // Name and how it's measured. Timed things can also track distance (a run).
-export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
+// With onAddGroup it can make an empty group instead, to fill from inside it.
+export const NewExercise = ({ onAdd, onAddGroup, onCancel, autoFocus = true }) => {
   const [name, setName] = useState("");
+  const [making, setMaking] = useState("log");
   const [kind, setKind] = useState("count");
   const [better, setBetter] = useState(null);
   const [distance, setDistance] = useState(false);
@@ -105,8 +107,15 @@ export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
   const guessedDistance = /run|jog|walk|bike|cycl|swim|row|hike|mile|5k|10k/i.test(own);
   const withDistance = kind === "time" && (distance || (guessedDistance && distance !== "off"));
 
+  const makingGroup = Boolean(onAddGroup) && making === "group";
+
   const submit = (event) => {
     event.preventDefault();
+    if (makingGroup) {
+      if (name.trim()) onAddGroup(name.trim());
+      setName("");
+      return;
+    }
     if (!own) return;
     const chosen =
       better ||
@@ -126,31 +135,43 @@ export const NewExercise = ({ onAdd, onCancel, autoFocus = true }) => {
 
   return (
     <form onSubmit={submit} className="space-y-3">
+      {onAddGroup && (
+        <Segments
+          label="What to make"
+          options={[["log", "Log"], ["group", "Group"]]}
+          value={making}
+          onChange={(next) => {
+            setMaking(next);
+            input.current?.focus();
+          }}
+        />
+      )}
       <input
         ref={input}
         value={name}
         onChange={(event) => setName(event.target.value)}
-        placeholder="Pushups, or Workout: pushups"
-        aria-label="Exercise name"
+        placeholder={makingGroup ? "Coding, Reading, Workout" : "Pushups, or Workout: pushups"}
+        aria-label={makingGroup ? "Group name" : "Exercise name"}
         className={field}
       />
-      <Segments label="How it is measured" options={KIND_OPTIONS} value={kind} onChange={(next) => { setKind(next); setBetter(null); }} />
-      {kind === "time" && (
+      {makingGroup && <p className="text-sm text-muted-foreground">Then add logs to it from inside.</p>}
+      {!makingGroup && <Segments label="How it is measured" options={KIND_OPTIONS} value={kind} onChange={(next) => { setKind(next); setBetter(null); }} />}
+      {!makingGroup && kind === "time" && (
         <label className="flex items-center justify-between gap-3 text-sm text-foreground">
           <span>Track distance too (pace, best mile, 5K)</span>
           <Switch on={withDistance} label="Track distance" onClick={() => setDistance(withDistance ? "off" : true)} />
         </label>
       )}
-      {kind === "time" && !withDistance && (
+      {!makingGroup && kind === "time" && !withDistance && (
         <BetterToggle kind="time" value={better || guessBetter(own)} onChange={setBetter} />
       )}
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={!own}
+          disabled={makingGroup ? !name.trim() : !own}
           className="flex-1 h-11 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-40"
         >
-          Add
+          {makingGroup ? "Make group" : "Add"}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className="h-11 px-4 rounded-lg text-muted-foreground hover:bg-muted">

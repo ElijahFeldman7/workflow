@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { goalProgress } from "../../lib/logStats";
-import { distanceField, formatDuration, formatValue, isRun, secondsFromDigits } from "../../lib/log";
+import { digitsFromSeconds, distanceField, formatDuration, formatValue, isRun, secondsFromDigits } from "../../lib/log";
 import { todayKey } from "../../constants/work";
 import { Sheet } from "./Sheets";
 import { Ring } from "./Cards";
@@ -13,25 +13,35 @@ const pill = (on) =>
 
 const endOfNextYear = () => `${Number(todayKey().slice(0, 4)) + (todayKey().slice(5) > "12-01" ? 1 : 0)}-12-31`;
 
-// Pick what, which kind of goal, the target and the date.
-export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () => null }) => {
-  const subjects = [
-    ...groups.map((name) => ({ key: `g:${name}`, label: name, group: name })),
-    ...trackers.map((t) => ({ key: `t:${t.id}`, label: t.name, tracker: t })),
-  ];
+// Pick what, which kind of goal, the target and the date. Given `initial`,
+// it edits that goal instead: what it's for stays, the rest can change.
+export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () => null, initial = null }) => {
+  const subjects = initial
+    ? [
+        initial.trackerId
+          ? { key: `t:${initial.trackerId}`, label: trackers.find((t) => t.id === initial.trackerId)?.name || "", tracker: trackers.find((t) => t.id === initial.trackerId) || null }
+          : { key: `g:${initial.group}`, label: initial.group, group: initial.group },
+      ]
+    : [
+        ...groups.map((name) => ({ key: `g:${name}`, label: name, group: name })),
+        ...trackers.map((t) => ({ key: `t:${t.id}`, label: t.name, tracker: t })),
+      ];
   const [subjectKey, setSubjectKey] = useState(subjects[0]?.key || "");
   const subject = subjects.find((s) => s.key === subjectKey) || null;
   const tracker = subject?.tracker || null;
   const canReach = Boolean(tracker) && tracker.better !== "none" && tracker.kind !== "check";
-  const [type, setType] = useState(canReach ? "reach" : "total");
+  const [type, setType] = useState(initial?.type || (canReach ? "reach" : "total"));
   const effectiveType = type === "reach" && !canReach ? "total" : type;
-  const [target, setTarget] = useState("");
-  const [distance, setDistance] = useState(tracker && isRun(tracker) ? distanceField(tracker).presets[0] : 1);
-  const [start, setStart] = useState(todayKey());
-  const [end, setEnd] = useState(endOfNextYear());
-  const [startFrom, setStartFrom] = useState("");
+  const timedNow = (kind) => kind === "reach" && tracker && (tracker.kind === "time" || isRun(tracker));
+  // Times are typed as digits (630 for 6:30), so show saved ones that way too.
+  const asTyped = (value, kind) => (value ? (timedNow(kind) ? digitsFromSeconds(value) : String(value)) : "");
+  const [target, setTarget] = useState(asTyped(initial?.target, initial?.type));
+  const [distance, setDistance] = useState(initial?.distance || (tracker && isRun(tracker) ? distanceField(tracker).presets[0] : 1));
+  const [start, setStart] = useState(initial?.start || todayKey());
+  const [end, setEnd] = useState(initial?.end || endOfNextYear());
+  const [startFrom, setStartFrom] = useState(asTyped(initial?.from, initial?.type));
 
-  const timed = effectiveType === "reach" && tracker && (tracker.kind === "time" || isRun(tracker));
+  const timed = timedNow(effectiveType);
   const targetValue = timed ? secondsFromDigits(target) : Number(target);
   const unitHint =
     effectiveType === "weekly"
@@ -56,7 +66,7 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
   const valid = subject && targetValue > 0 && (effectiveType !== "weekly" || targetValue <= 7) && (!end || end >= start);
 
   return (
-    <Sheet title="New goal" onClose={onClose}>
+    <Sheet title={initial ? "Edit goal" : "New goal"} onClose={onClose}>
       <form
         className="space-y-4"
         onSubmit={(event) => {
@@ -66,8 +76,8 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
             type: effectiveType,
             ...(tracker ? { trackerId: tracker.id } : { group: subject.group }),
             target: targetValue,
-            ...(timed && isRun(tracker) ? { distance: Number(distance) } : {}),
-            ...(effectiveType === "reach" && fromValue > 0 ? { from: fromValue } : {}),
+            ...(timed && isRun(tracker) ? { distance: Number(distance) } : initial ? { distance: null } : {}),
+            ...(effectiveType === "reach" && fromValue > 0 ? { from: fromValue } : initial ? { from: null } : {}),
             start,
             end,
           });
@@ -75,6 +85,9 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
       >
         <div>
           <p className="text-xs text-muted-foreground mb-1.5">For</p>
+          {initial ? (
+            <p className="text-base font-medium text-foreground">{subject?.label}</p>
+          ) : (
           <div className="flex flex-wrap gap-1.5">
             {subjects.map((s) => (
               <button key={s.key} type="button" onClick={() => setSubjectKey(s.key)} aria-pressed={subjectKey === s.key} className={pill(subjectKey === s.key)}>
@@ -82,6 +95,7 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
               </button>
             ))}
           </div>
+          )}
         </div>
 
         <div>
@@ -95,9 +109,11 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
             <button type="button" onClick={() => setType("total")} aria-pressed={effectiveType === "total"} className={pill(effectiveType === "total")}>
               Total
             </button>
-            <button type="button" onClick={() => setType("weekly")} aria-pressed={effectiveType === "weekly"} className={pill(effectiveType === "weekly")}>
-              Every week
-            </button>
+            {!initial && (
+              <button type="button" onClick={() => setType("weekly")} aria-pressed={effectiveType === "weekly"} className={pill(effectiveType === "weekly")}>
+                Every week
+              </button>
+            )}
           </div>
         </div>
 
@@ -153,7 +169,7 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
         </div>
 
         <button type="submit" disabled={!valid} className="w-full h-11 rounded-lg bg-primary text-primary-foreground font-medium disabled:opacity-40">
-          Add goal
+          {initial ? "Save" : "Add goal"}
         </button>
       </form>
     </Sheet>
@@ -167,13 +183,8 @@ const Stat = ({ label, value }) => (
   </div>
 );
 
-export const GoalDetail = ({ goal, trackers, setsById, onDelete, onClose, onChangeFrom }) => {
+export const GoalDetail = ({ goal, trackers, setsById, onDelete, onClose, onEdit }) => {
   const progress = goalProgress(goal, trackers, setsById);
-  const tracker = trackers.find((t) => t.id === goal.trackerId) || null;
-  const timed = tracker && (tracker.kind === "time" || isRun(tracker));
-  const [editing, setEditing] = useState(false);
-  const [from, setFrom] = useState(progress.from || "");
-  const parsed = timed ? secondsFromDigits(from) : Number(from);
   const by = goal.end
     ? new Date(`${goal.end}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
     : "no date";
@@ -200,32 +211,10 @@ export const GoalDetail = ({ goal, trackers, setsById, onDelete, onClose, onChan
       )}
 
       <div className="mt-6 flex items-center justify-between border-t border-border pt-3">
-        {goal.type === "reach" && tracker && onChangeFrom ? (
-          editing ? (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (parsed > 0) onChangeFrom(parsed);
-              }}
-            >
-              <input
-                autoFocus
-                value={from}
-                onChange={(event) => setFrom(event.target.value)}
-                inputMode={timed ? "numeric" : "decimal"}
-                aria-label="Starting from"
-                className="w-24 rounded-lg border border-border bg-background px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              />
-              <button type="submit" disabled={!(parsed > 0)} className="rounded-lg bg-muted px-3 py-1.5 text-sm font-medium text-foreground disabled:opacity-40">
-                Save
-              </button>
-            </form>
-          ) : (
-            <button onClick={() => setEditing(true)} className="text-sm text-muted-foreground hover:text-foreground">
-              Change starting point
-            </button>
-          )
+        {onEdit ? (
+          <button onClick={onEdit} className="text-sm font-medium text-primary">
+            Edit
+          </button>
         ) : (
           <span />
         )}

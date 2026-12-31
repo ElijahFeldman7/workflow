@@ -282,6 +282,7 @@ const Log = ({ user }) => {
   const [toast, setToast] = useToast();
   const [whenDrafts, setWhenDrafts] = useState({});
   const [goalAdding, setGoalAdding] = useState(false);
+  const [goalEditing, setGoalEditing] = useState(null);
   const [goalOpen, setGoalOpen] = useState(null);
   const [view, setView] = useState(null); // a group's page, by name
   const [quickId, setQuickId] = useState(null); // tracker open in the popup
@@ -598,6 +599,14 @@ const Log = ({ user }) => {
     openTracker(await log.addExercise(group ? { ...fields, group } : fields));
   };
 
+  // An empty group, opened so you can add its logs. A name that's taken opens that one.
+  const addGroup = (name) => {
+    const existing = grouped.groups.find((g) => sameName(g.name, name));
+    setAdding(false);
+    if (!existing) log.patchGroup(name, { name, deleted: null, gone: null, ...(saysWorkout(name) ? { workout: true } : {}) });
+    setView(existing?.name || name);
+  };
+
   // Hold and drag: onto a group to join it, onto a tracker to make a group of
   // the two, or out of the group being viewed.
   const moveTo = (ids, group) => {
@@ -814,7 +823,7 @@ const Log = ({ user }) => {
               <p className="text-sm text-muted-foreground mt-1 mb-4">A workout, a headache, how you slept. Add one and log it in a tap.</p>
             </>
           )}
-          <NewExercise onAdd={addExercise} onCancel={cards.length ? () => setAdding(false) : null} autoFocus={adding} />
+          <NewExercise onAdd={addExercise} onAddGroup={addGroup} onCancel={cards.length ? () => setAdding(false) : null} autoFocus={adding} />
         </div>
       )}
 
@@ -1569,14 +1578,28 @@ const Log = ({ user }) => {
         />
       )}
 
+      {goalEditing && (
+        <GoalSheet
+          initial={goalEditing}
+          trackers={log.allExercises}
+          groups={[]}
+          currentBest={(tracker, distance) => reachValue({ distance }, tracker, setsById[tracker.id] || [])}
+          onClose={() => setGoalEditing(null)}
+          onSave={(changes) => {
+            log.patchGoal(goalEditing.id, changes);
+            setGoalEditing(null);
+          }}
+        />
+      )}
+
       {goalOpen && (
         <GoalDetail
           goal={goalOpen}
           trackers={log.allExercises}
           setsById={setsById}
           onClose={() => setGoalOpen(null)}
-          onChangeFrom={(from) => {
-            log.patchGoal(goalOpen.id, { from });
+          onEdit={() => {
+            setGoalEditing(goalOpen);
             setGoalOpen(null);
           }}
           onDelete={() => {

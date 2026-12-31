@@ -110,6 +110,16 @@ describe("cards and quick logging", () => {
     expect(log.addExercise).toHaveBeenCalledWith({ name: "Situps", group: "Workout", kind: "count", better: "more", fields: [] });
   });
 
+  test("+ New can make an empty group and opens it", () => {
+    const log = mockLog({ exercises: [headache] });
+    render(<Log user={user} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ New" }));
+    fireEvent.click(screen.getByRole("button", { name: "Group" }));
+    fireEvent.change(screen.getByLabelText("Group name"), { target: { value: "Coding" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make group" }));
+    expect(log.patchGroup).toHaveBeenCalledWith("Coding", { name: "Coding", deleted: null, gone: null });
+  });
+
   test("one card per activity; a group is one card, its exercises are inside", () => {
     mockLog({ exercises: [inWorkout(pushups), inWorkout(run), headache] });
     render(<Log user={user} />);
@@ -575,17 +585,22 @@ describe("starting points and cancelling", () => {
     expect(log.addGoal).toHaveBeenCalledWith(expect.objectContaining({ type: "reach", trackerId: "b", target: 104, from: 20 }));
   });
 
-  test("the starting point can be changed later from the goal", () => {
+  test("a goal can be edited: target, starting point and date", () => {
     const log = mockLog({
       exercises: [inWorkout(run)],
       goals: [{ id: "g", type: "reach", trackerId: "r", target: 390, distance: 1, from: 474, start: "2026-12-30", end: "2027-12-31", createdAt: 1, group: "" }],
     });
     render(<Log user={user} />);
     fireEvent.click(screen.getByRole("button", { name: /Run 6:30/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Change starting point" }));
-    fireEvent.change(screen.getByLabelText("Starting from"), { target: { value: "800" } });
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
-    expect(log.patchGoal).toHaveBeenCalledWith("g", { from: 480 });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit goal" }));
+    expect(dialog.getByLabelText("Target")).toHaveValue("630");
+    expect(dialog.getByLabelText("Starting from")).toHaveValue("754");
+    fireEvent.change(dialog.getByLabelText("Target"), { target: { value: "645" } });
+    fireEvent.change(dialog.getByLabelText("Starting from"), { target: { value: "800" } });
+    fireEvent.change(dialog.getByLabelText("By"), { target: { value: "2027-06-30" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+    expect(log.patchGoal).toHaveBeenCalledWith("g", expect.objectContaining({ type: "reach", trackerId: "r", target: 405, distance: 1, from: 480, end: "2027-06-30" }));
   });
 
   test("cancelling a workout with entries asks, and Remove deletes them", () => {
