@@ -47,7 +47,7 @@ const Single = ({ count, onSingle }) => {
 
 const WorkoutSettings = ({ group, enabled, settings, weekly, others, onWeekly, onChange, onSingle, onDelete, onClose }) => (
   <Sheet title={`${group} settings`} onClose={onClose}>
-    <div className="space-y-4">
+    <div className="space-y-4 select-none [-webkit-touch-callout:none]">
       <div>
         <p className="mb-1.5 text-sm text-foreground">Weekly goal, in days</p>
         <WeeklyPicker value={weekly} onChange={onWeekly} />

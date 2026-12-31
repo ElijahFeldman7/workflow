@@ -51,6 +51,8 @@ import {
 } from "../lib/log";
 import { todayKey } from "../constants/work";
 
+const NO_SELECT = "select-none [-webkit-touch-callout:none] [&_input]:select-text";
+
 const emptyDraft = (exercise) => (exercise.kind === "time" ? "" : 0);
 
 // A workout in progress survives a reload for a few hours.
@@ -888,7 +890,7 @@ const Log = ({ user }) => {
   const building = pageGroup ? isWorkout(pageGroup.name) : false;
   const empty = building && planned.length === 0;
   const groupPage = pageGroup && (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${NO_SELECT}`}>
       <div className="flex items-center gap-2 px-1">
         <button onClick={() => setView(null)} aria-label="Back to log" className="-ml-2 p-2 rounded-lg text-muted-foreground hover:bg-muted">
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -1185,7 +1187,7 @@ const Log = ({ user }) => {
   };
 
   const sessionView = session && (
-    <div className="space-y-3">
+    <div className={`space-y-3 ${NO_SELECT}`}>
       <div className="flex items-center justify-between gap-3 px-1">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold text-foreground truncate">{session.group}</h2>
@@ -1457,7 +1459,7 @@ const Log = ({ user }) => {
 
       {adjusting && current && inSets(current) && (
         <Sheet title="Sets and rest" onClose={() => setAdjusting(false)}>
-          <div className="space-y-4">
+          <div className={`space-y-4 ${NO_SELECT}`}>
             {targetOf(current) > 0 && (
               <div role="group" aria-label="Sets today">
                 <p className="mb-1.5 text-sm text-foreground">Sets of {current.name} today</p>
