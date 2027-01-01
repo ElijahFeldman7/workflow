@@ -25,13 +25,38 @@ const Lengths = ({ value, onChange, max }) => (
   </div>
 );
 
+const timeField =
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-base tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring dark:[color-scheme:dark]";
+
+// Any start and end, to the minute, beside the quick lengths.
+const TimeRange = ({ start, end, onChange }) => {
+  const set = (which, value) => {
+    if (!value) return;
+    const m = minutesOf(value);
+    if (which === "start") onChange(m, Math.min(DAY_MINUTES, m + (end - start)));
+    else onChange(start, m > start ? m : Math.min(DAY_MINUTES, start + 15));
+  };
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <label className="block">
+        <span className="text-xs text-muted-foreground">Start</span>
+        <input type="time" step={300} value={timeOf(start)} onChange={(e) => set("start", e.target.value)} aria-label="Start time" className={`${timeField} mt-1`} />
+      </label>
+      <label className="block">
+        <span className="text-xs text-muted-foreground">End</span>
+        <input type="time" step={300} value={timeOf(end)} onChange={(e) => set("end", e.target.value)} aria-label="End time" className={`${timeField} mt-1`} />
+      </label>
+    </div>
+  );
+};
+
 // Adding something at a time: a name, how long, and whether it's an event
 // (goes to Google when that's connected) or a block only this app shows.
 export const NewSheet = ({ draft, planner, user, onClose }) => {
   const [title, setTitle] = useState("");
   const [length, setLength] = useState(draft.end - draft.start);
+  const [start, setStart] = useState(draft.start);
   const [kind, setKind] = useState("block");
-  const start = draft.start;
   const end = Math.min(DAY_MINUTES, start + length);
   const googleOn = canWriteGoogle();
 
@@ -61,6 +86,14 @@ export const NewSheet = ({ draft, planner, user, onClose }) => {
           {dayTitle(draft.dateKey)} · {rangeLabel(start, end)}
         </p>
         <Lengths value={length} onChange={setLength} max={DAY_MINUTES - start} />
+        <TimeRange
+          start={start}
+          end={end}
+          onChange={(a, b) => {
+            setStart(a);
+            setLength(b - a);
+          }}
+        />
         <div className="flex rounded-lg bg-muted p-0.5 text-sm" role="group" aria-label="Kind">
           {[
             ["block", "Block", "only here"],
@@ -96,6 +129,12 @@ export const EntrySheet = ({ entry, planner, user, onClose }) => {
   const dateKey = kind === "block" ? entry.plan?.date : entry.when?.date;
   const [title, setTitle] = useState(entry.title);
   const done = kind === "block" && planner.isDone(entry);
+
+  const setTimes = (from, to) => {
+    if (kind === "block") planner.plan(entry, { time: timeOf(from), minutes: to - from });
+    else if (kind === "event") planner.patch(entry, { when: { ...entry.when, time: timeOf(from), endTime: timeOf(to) } });
+    else moveGoogleEvent(user.uid, entry, dateKey, from, to);
+  };
 
   const setLength = (minutes) => {
     const end = Math.min(DAY_MINUTES, start + minutes);
@@ -135,6 +174,7 @@ export const EntrySheet = ({ entry, planner, user, onClose }) => {
         </div>
 
         {timed && editable && <Lengths value={length} onChange={setLength} max={DAY_MINUTES - start} />}
+        {timed && editable && <TimeRange start={start} end={start + length} onChange={setTimes} />}
 
         {entry.location && (
           <p className="text-sm text-foreground">

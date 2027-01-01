@@ -49,6 +49,10 @@ test("tapping a block opens it; Done and length chips write the plan", () => {
   expect(screen.getByRole("dialog", { name: "USACO" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "2h" }));
   expect(p.plan).toHaveBeenCalledWith(usaco, { minutes: 120 });
+  fireEvent.change(screen.getByLabelText("End time"), { target: { value: "15:20" } });
+  expect(p.plan).toHaveBeenCalledWith(usaco, { time: "13:00", minutes: 140 });
+  fireEvent.change(screen.getByLabelText("Start time"), { target: { value: "13:10" } });
+  expect(p.plan).toHaveBeenCalledWith(usaco, { time: "13:10", minutes: 240 });
   fireEvent.click(screen.getByRole("button", { name: "Done" }));
   expect(p.toggleDone).toHaveBeenCalledWith(usaco);
   jest.useRealTimers();
