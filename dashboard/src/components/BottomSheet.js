@@ -9,7 +9,9 @@ const reducedMotion = () =>
 // A sheet that slides up from the bottom on phones (a centred card on wider
 // screens). Drag the handle down to dismiss, by finger or mouse (on a phone, the
 // sheet itself too when it's scrolled to the top); a short drag springs back.
-const BottomSheet = ({ onClose, label, children, className = "", zIndex = "z-[60]", maxWidth = "sm:max-w-md", padBottom = "pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5", lockScroll = true }) => {
+// `faded` hides it for a moment without closing it, e.g. while something
+// picked up inside it is dragged onto the page underneath.
+const BottomSheet = ({ onClose, label, children, className = "", zIndex = "z-[60]", maxWidth = "sm:max-w-md", padBottom = "pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5", lockScroll = true, faded = false }) => {
   const [shown, setShown] = useState(false);
   const closing = useRef(false);
   const pressedInside = useRef(false);
@@ -44,9 +46,9 @@ const BottomSheet = ({ onClose, label, children, className = "", zIndex = "z-[60
 
   return (
     <div
-      className={`fixed inset-0 ${zIndex} flex items-end sm:items-center justify-center sm:p-4 transition-colors duration-200 ${
+      className={`fixed inset-0 ${zIndex} flex items-end sm:items-center justify-center sm:p-4 transition-[background-color,opacity] duration-200 ${
         shown ? "bg-black/40" : "bg-black/0"
-      }`}
+      } ${faded ? "pointer-events-none opacity-0" : ""}`}
       // A drag or text selection that ends outside the sheet isn't a tap there.
       onMouseDown={(event) => (pressedInside.current = event.target !== event.currentTarget)}
       onClick={() => {

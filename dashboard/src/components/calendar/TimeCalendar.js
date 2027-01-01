@@ -84,6 +84,7 @@ const TimeCalendar = ({ user }) => {
   const [placing, setPlacing] = useState(null); // a task waiting for a time: tap (or drop) on the grid
   const [hover, setHover] = useState(null); // where it would go: { dayIndex, start }
   const [listOpen, setListOpen] = useState(false);
+  const [draggingOut, setDraggingOut] = useState(false); // a task held in the phone sheet, over the grid
 
   const [creating, setCreating] = useState(null); // { dateKey, start, end }
   const [openId, setOpenId] = useState(null);
@@ -216,17 +217,73 @@ const TimeCalendar = ({ user }) => {
     buzz(10);
   };
 
-  // Dragging a task from the list onto the grid, with a mouse. On a phone the
-  // list is in a sheet over the grid, so it's "Time it" and a tap instead.
+  // Dragging a task from the list onto the grid. A mouse drags straight away;
+  // a finger holds first (so the list still scrolls), then the sheet fades
+  // out of the way while the task is carried to a time.
   const startListDrag = (entry, event) => {
-    if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest("button, input")) return;
+    if ((event.pointerType === "mouse" && event.button !== 0) || event.target.closest("button, input")) return;
     const x0 = event.clientX;
     const y0 = event.clientY;
-    let dragging = false;
     const over = (e) => {
       const rect = columns.current?.getBoundingClientRect();
       return rect && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= Math.max(rect.top, scroller.current.getBoundingClientRect().top) && e.clientY <= rect.bottom;
     };
+    if (event.pointerType !== "mouse") {
+      const row = event.currentTarget;
+      let armed = false;
+      const holdStill = (e) => {
+        if (!armed) return;
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      const cleanup = () => {
+        clearTimeout(timer);
+        row.removeEventListener("touchmove", holdStill);
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", cancel);
+      };
+      const timer = setTimeout(() => {
+        armed = true;
+        buzz(12);
+        setPlacing(entry);
+        setDraggingOut(true);
+      }, HOLD_MS);
+      const move = (e) => {
+        if (e.pointerId !== event.pointerId) return;
+        if (!armed) {
+          if (Math.hypot(e.clientX - x0, e.clientY - y0) > SLOP) cleanup(); // scrolling the list
+          return;
+        }
+        setHover(over(e) ? hoverAt(entry, pointAt(e)) : null);
+      };
+      const up = (e) => {
+        if (e.pointerId !== event.pointerId) return;
+        cleanup();
+        if (!armed) return;
+        setDraggingOut(false);
+        if (over(e)) {
+          place(entry, pointAt(e));
+          setListOpen(false);
+        } else {
+          setPlacing(null);
+          setHover(null);
+        }
+      };
+      const cancel = () => {
+        cleanup();
+        if (!armed) return;
+        setDraggingOut(false);
+        setPlacing(null);
+        setHover(null);
+      };
+      row.addEventListener("touchmove", holdStill, { passive: false });
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", cancel);
+      return;
+    }
+    let dragging = false;
     const move = (e) => {
       if (!dragging && Math.hypot(e.clientX - x0, e.clientY - y0) > 5) {
         dragging = true;
@@ -660,7 +717,7 @@ const TimeCalendar = ({ user }) => {
         <span className="text-muted-foreground" aria-hidden="true">⌃</span>
       </button>
       {listOpen && (
-        <BottomSheet onClose={() => setListOpen(false)} label="Plan">
+        <BottomSheet onClose={() => setListOpen(false)} label="Plan" faded={draggingOut}>
           <div className="px-3">
             <TaskPanel
               dayKey={dayKey}
@@ -674,6 +731,7 @@ const TimeCalendar = ({ user }) => {
                 setListOpen(false);
                 setPlacing(entry);
               }}
+              onDragStart={startListDrag}
             />
           </div>
         </BottomSheet>

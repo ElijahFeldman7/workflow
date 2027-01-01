@@ -15,8 +15,10 @@ const Clock = () => (
 const Row = ({ entry, done, onToggle, onDragStart, children }) => (
   <li
     data-task={entry.id}
+    // Held and dragged onto the calendar, so not a swipe that closes the sheet.
+    data-no-drag={onDragStart ? "" : undefined}
     onPointerDown={onDragStart ? (event) => onDragStart(entry, event) : undefined}
-    className={`group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/60 ${onDragStart ? "cursor-grab" : ""}`}
+    className={`group flex select-none items-center gap-2 rounded-lg px-2 py-1.5 [-webkit-touch-callout:none] hover:bg-muted/60 ${onDragStart ? "cursor-grab" : ""}`}
   >
     <DoneBox done={done} onToggle={() => onToggle(entry)} label={`Mark ${entry.title} as done`} />
     <div className="min-w-0 flex-1">
