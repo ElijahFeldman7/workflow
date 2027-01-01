@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "./Icons";
-import { STUDENTVUE, courseKey, fcpsLetter, gradeTrend, parseScore, projectCourseGrade, readGradebook, recentGrades } from "../lib/grades";
+import { STUDENTVUE, courseKey, fcpsLetter, gradeTrend, trendProblem, parseScore, projectCourseGrade, readGradebook, recentGrades } from "../lib/grades";
 import GradeTrend from "./GradeTrend";
 import Dropdown from "./Dropdown";
 import { loadSavedGrades, rememberGradeConnection, saveGrades, shouldReconnectGrades, useLegacyGrades } from "../lib/useLegacyGrades";
@@ -139,6 +139,9 @@ function CourseDetail({ course, scenario, showGraph, onEdit, onAdd, onChangeAdde
         />
       </header>
       {showGraph && <GradeTrend points={trend} />}
+      {showGraph && trend.length < 2 && trendProblem(course) && (
+        <p className="py-2 text-xs text-muted-foreground">{trendProblem(course)}</p>
+      )}
       {course.assignments ? (
         <>
           <div className="flex flex-wrap items-center gap-1 border-b border-border">

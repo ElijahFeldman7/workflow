@@ -118,6 +118,21 @@ export function gradeTrend(course) {
   return [...trend].map(([date, percent]) => ({ date, percent }));
 }
 
+/** Why gradeTrend has nothing to draw for a course, in a few words, or "". */
+export function trendProblem(course) {
+  if (!course.assignments) return "";
+  const assignments = course.assignments.filter(scored);
+  if (assignments.length < 2) return "The graph needs at least 2 graded assignments.";
+  const undated = assignments.filter((assignment) => !scoreDate(assignment)).length;
+  if (undated) return `${undated} graded ${undated === 1 ? "assignment has" : "assignments have"} no date, so there's no timeline to draw.`;
+  if (course.categories?.length) {
+    const known = new Set(course.categories.map(({ name }) => name.toLowerCase()));
+    const missing = [...new Set(assignments.map((a) => a.category).filter((c) => !known.has(String(c).toLowerCase())))];
+    if (missing.length) return `No weight for ${missing.map((c) => `"${c || "no category"}"`).join(", ")}, so the graph can't be worked out.`;
+  }
+  return gradeTrend(course).length < 2 ? "All graded work is from one day so far." : "";
+}
+
 export function recentGrades(gradebook, previous, seen) {
   const assignments = (book) => book.courses.flatMap((course) => {
     const courseId = courseKey(book.term, course);

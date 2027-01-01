@@ -73,3 +73,13 @@ test("a newly posted score is reported once and sorts above older grades", () =>
   expect(second.items.map(({ id, isNew }) => [id, isNew])).toEqual([["1", true], ["2", false]]);
   expect(recentGrades(after, after, second.recent).count).toBe(0);
 });
+
+test("says why there's no grade graph", async () => {
+  const { trendProblem } = await import("./grades");
+  const a = (id, extra) => ({ id, earned: 8, possible: 10, date: "2026-11-18", category: "Tests", ...extra });
+  expect(trendProblem({ assignments: [a("1")] })).toMatch(/at least 2/);
+  expect(trendProblem({ assignments: [a("1"), a("2", { date: "" })] })).toMatch(/no date/);
+  expect(trendProblem({ categories: [{ name: "Tests", weight: 100 }], assignments: [a("1"), a("2", { category: "Quizzes" })] })).toMatch(/No weight for "Quizzes"/);
+  expect(trendProblem({ assignments: [a("1"), a("2")] })).toMatch(/one day/);
+  expect(trendProblem({ assignments: [a("1"), a("2", { date: "2026-11-20" })] })).toBe("");
+});
