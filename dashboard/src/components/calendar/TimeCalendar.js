@@ -4,6 +4,7 @@ import { useGoogleSync } from "../../lib/useGoogleSync";
 import { backlogGroups, carryOver } from "../../lib/planner";
 import BottomSheet from "../BottomSheet";
 import TaskPanel from "./TaskPanel";
+import MonthGrid from "./MonthGrid";
 import { useNowMinutes } from "../../lib/useNow";
 import {
   VIEWS,
@@ -56,7 +57,19 @@ const readView = () => {
   return isPhone() ? "3day" : "week";
 };
 
-const TimeCalendar = ({ user, onMonth }) => {
+// Eases a new view in rather than swapping it in one frame.
+const FadeIn = ({ children, className = "" }) => {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <div className={`transition-[opacity,transform] duration-200 ease-out ${shown ? "scale-100 opacity-100" : "scale-[0.985] opacity-0"} ${className}`}>{children}</div>
+  );
+};
+
+const TimeCalendar = ({ user }) => {
   const today = todayKeyNow();
   const [view, setViewState] = useState(readView);
   const [anchor, setAnchor] = useState(today);
@@ -100,9 +113,18 @@ const TimeCalendar = ({ user, onMonth }) => {
     fn?.();
   };
 
+  const isMonth = view === "month";
+  // The days view to go back to from the month.
+  const lastDays = useRef(view === "month" ? (isPhone() ? "3day" : "week") : view);
   const setView = (next) => {
+    if (next !== "month") lastDays.current = next;
     setViewState(next);
     localStorage.setItem("calendarView", next);
+  };
+  const openDay = (key) => {
+    setAnchor(key);
+    setFocusDay(key);
+    setView(lastDays.current === "week" ? "week" : lastDays.current);
   };
 
   // What the database says replaces what a drop showed early.
@@ -111,9 +133,9 @@ const TimeCalendar = ({ user, onMonth }) => {
   // Open on the current time, with an hour of the morning above it.
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = Math.max(0, (now - 90) * PX);
-    // Only on the first render: scrolling later is yours.
+    // Only on opening the days: scrolling later is yours.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isMonth]);
 
   const contents = useMemo(
     () =>
@@ -150,13 +172,13 @@ const TimeCalendar = ({ user, onMonth }) => {
       else if (k === "d" || k === "1") setView("day");
       else if (k === "3") setView("3day");
       else if (k === "w" || k === "7") setView("week");
-      else if (k === "m" && onMonth) onMonth();
+      else if (k === "m") setView("month");
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, creating, openId, listOpen, placing, onMonth]);
+  }, [go, creating, openId, listOpen, placing]);
 
   // While something is being dragged on a touch screen, the page mustn't scroll.
   useEffect(() => {
@@ -168,7 +190,7 @@ const TimeCalendar = ({ user, onMonth }) => {
     const el = columns.current;
     el?.addEventListener("touchmove", hold, { passive: false });
     return () => el?.removeEventListener("touchmove", hold);
-  }, []);
+  }, [isMonth]);
 
   const pointAt = (event) => {
     const rect = columns.current.getBoundingClientRect();
@@ -387,7 +409,7 @@ const TimeCalendar = ({ user, onMonth }) => {
   return (
     <div data-testid="calendar-view" className="flex h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.5rem)] flex-col select-none">
       <header className="flex flex-wrap items-center gap-2 pb-3">
-        <h2 className="mr-auto text-xl font-semibold text-foreground">{rangeTitle(days)}</h2>
+        <h2 className="mr-auto text-xl font-semibold text-foreground">{rangeTitle(days, view, anchor)}</h2>
         <div className="flex items-center">
           <button onClick={() => go(-1)} aria-label="Back" className="h-9 w-9 rounded-lg text-lg text-muted-foreground hover:bg-muted active:scale-95 transition">
             ‹
@@ -410,11 +432,6 @@ const TimeCalendar = ({ user, onMonth }) => {
               {v.label}
             </button>
           ))}
-          {onMonth && (
-            <button onClick={onMonth} className="rounded-md px-2.5 py-1 text-muted-foreground">
-              Month
-            </button>
-          )}
         </div>
       </header>
 
@@ -437,6 +454,21 @@ const TimeCalendar = ({ user, onMonth }) => {
             </button>
           </div>
         )}
+        {isMonth ? (
+          <FadeIn key="month" className="flex min-h-0 flex-1 flex-col">
+            <MonthGrid
+              days={days}
+              month={Number(anchor.slice(5, 7)) - 1}
+              contents={contents}
+              today={today}
+              isDone={isDone}
+              onOpenDay={openDay}
+              onOpenEntry={setOpenId}
+              onSwipe={go}
+            />
+          </FadeIn>
+        ) : (
+        <FadeIn key="days" className="flex min-h-0 flex-1 flex-col">
         {/* Day names, and the all-day row under them. */}
         <div className="flex border-b border-border" style={swipeX ? { transform: `translateX(${swipeX * 0.4}px)` } : undefined}>
           <div className="w-12 flex-shrink-0" />
@@ -598,6 +630,8 @@ const TimeCalendar = ({ user, onMonth }) => {
             </div>
           </div>
         </div>
+        </FadeIn>
+        )}
       </div>
 
       <aside className="hidden w-80 flex-shrink-0 overflow-y-auto rounded-2xl bg-card p-3 shadow lg:block">

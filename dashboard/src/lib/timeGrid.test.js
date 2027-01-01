@@ -9,6 +9,10 @@ describe("time grid", () => {
     expect(week[0]).toBe("2026-12-27");
     expect(shiftAnchor("3day", "2026-12-31", 1)).toBe("2027-01-03");
     expect(shiftAnchor("week", "2026-12-31", -1)).toBe("2026-12-24");
+    const month = daysFor("month", "2026-12-31");
+    expect(month).toHaveLength(42);
+    expect(month[0]).toBe("2026-11-29");
+    expect(shiftAnchor("month", "2026-12-31", 1)).toBe("2027-01-01");
   });
 
   test("labels", () => {

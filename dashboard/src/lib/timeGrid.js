@@ -1,6 +1,6 @@
 import { addDaysKey, fromDateKey, toDateKey } from "../constants/work";
 import { dayBlocks, dayEntries, planMinutes } from "./planner";
-import { layoutBlocks, minutesOf, weekMatrix } from "./calendar";
+import { layoutBlocks, minutesOf, monthMatrix, weekMatrix } from "./calendar";
 
 // The time grid behind the calendar: which days are on screen, what sits on
 // each, and the arithmetic of dragging things around it. No React here.
@@ -14,6 +14,7 @@ export const VIEWS = [
   { id: "day", label: "Day", days: 1 },
   { id: "3day", label: "3 days", days: 3 },
   { id: "week", label: "Week", days: 7 },
+  { id: "month", label: "Month", days: 42 },
 ];
 
 export const viewDays = (view) => (VIEWS.find((v) => v.id === view) || VIEWS[2]).days;
@@ -21,11 +22,19 @@ export const viewDays = (view) => (VIEWS.find((v) => v.id === view) || VIEWS[2])
 /** The date keys on screen for a view that includes `anchor`. */
 export function daysFor(view, anchor) {
   if (view === "week") return weekMatrix(anchor).map((day) => day.key);
+  if (view === "month") {
+    const d = fromDateKey(anchor);
+    return monthMatrix(d.getFullYear(), d.getMonth()).flat().map((day) => day.key);
+  }
   return Array.from({ length: viewDays(view) }, (_, i) => addDaysKey(anchor, i));
 }
 
 /** One screen over, backwards or forwards. */
-export const shiftAnchor = (view, anchor, direction) => addDaysKey(anchor, direction * viewDays(view));
+export function shiftAnchor(view, anchor, direction) {
+  if (view !== "month") return addDaysKey(anchor, direction * viewDays(view));
+  const d = fromDateKey(anchor);
+  return toDateKey(new Date(d.getFullYear(), d.getMonth() + direction, 1));
+}
 
 export const snap = (minutes, step = SNAP) => Math.round(minutes / step) * step;
 
@@ -120,7 +129,11 @@ export function dayTitle(dateKey) {
 }
 
 /** "December 2026", or "Dec 2026 – Jan 2027" across a year or month. */
-export function rangeTitle(days) {
+export function rangeTitle(days, view, anchor) {
+  if (view === "month") {
+    const d = fromDateKey(anchor);
+    return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  }
   const first = fromDateKey(days[0]);
   const last = fromDateKey(days[days.length - 1]);
   const month = (d, style = "long") => d.toLocaleDateString("en-US", { month: style });
