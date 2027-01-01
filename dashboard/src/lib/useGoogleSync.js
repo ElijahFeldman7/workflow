@@ -257,9 +257,16 @@ export function useGoogleSync(user) {
   useEffect(() => {
     if (!user || !config.calendarId || !config.autoSync || needsAuth)
       return undefined;
-    if (Date.now() - (lastPull.get(user.uid) || 0) > FRESH_MS) syncNow();
+    const stale = () => Date.now() - (lastPull.get(user.uid) || 0) > FRESH_MS;
+    if (stale()) syncNow();
     const timer = setInterval(syncNow, AUTO_SYNC_MS);
-    return () => clearInterval(timer);
+    // Coming back to the app (a phone unlocks, a tab is reopened) pulls again.
+    const onVisible = () => document.visibilityState === "visible" && stale() && syncNow();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [user, config.calendarId, config.autoSync, needsAuth, syncNow]);
 
   useEffect(() => {

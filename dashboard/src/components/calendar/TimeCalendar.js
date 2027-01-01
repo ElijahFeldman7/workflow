@@ -77,7 +77,7 @@ const TimeCalendar = ({ user }) => {
   const planner = usePlanner(user, days);
   const { entries, isDone } = planner;
   // Mounted here so Google's events stay current.
-  useGoogleSync(user);
+  const gcal = useGoogleSync(user);
   const now = useNowMinutes();
   const [focusDay, setFocusDay] = useState(today);
   const dayKey = days.includes(focusDay) ? focusDay : days.includes(today) ? today : days[0];
@@ -467,6 +467,19 @@ const TimeCalendar = ({ user }) => {
     <div data-testid="calendar-view" className="flex h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-6.5rem)] flex-col select-none">
       <header className="flex flex-wrap items-center gap-2 pb-3">
         <h2 className="mr-auto text-xl font-semibold text-foreground">{rangeTitle(days, view, anchor)}</h2>
+        {gcal.connected && !gcal.needsAuth && (
+          <button
+            onClick={gcal.syncNow}
+            disabled={gcal.status === "syncing"}
+            aria-label="Sync Google Calendar"
+            title="Sync Google Calendar"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted active:scale-95"
+          >
+            <svg className={`h-4 w-4 ${gcal.status === "syncing" ? "animate-spin" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h5M20 20v-5h-5M5.5 15a7 7 0 0011.9 2.5M18.5 9A7 7 0 006.6 6.5" />
+            </svg>
+          </button>
+        )}
         <div className="flex items-center">
           <button onClick={() => go(-1)} aria-label="Back" className="h-9 w-9 rounded-lg text-lg text-muted-foreground hover:bg-muted active:scale-95 transition">
             ‹
@@ -491,6 +504,17 @@ const TimeCalendar = ({ user }) => {
           ))}
         </div>
       </header>
+
+      {gcal.connected && (gcal.needsAuth || (gcal.status === "error" && gcal.message)) && (
+        <div role="alert" className="mb-3 flex items-center gap-3 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-foreground">
+          <span className="min-w-0 flex-1">{gcal.needsAuth ? "Google Calendar isn't updating. Reconnect to see new events." : gcal.message}</span>
+          {gcal.needsAuth && (
+            <button onClick={gcal.connectGoogle} className="flex-shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">
+              Reconnect
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 gap-4">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow">
