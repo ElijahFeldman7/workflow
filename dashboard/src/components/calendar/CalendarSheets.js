@@ -11,7 +11,7 @@ const chip = (on) =>
 const KIND_TEXT = {
   google: "Google Calendar",
   event: "Event",
-  block: "Block · only here",
+  block: "Block · time for a task",
 };
 
 const Lengths = ({ value, onChange, max }) => (
@@ -96,8 +96,8 @@ export const NewSheet = ({ draft, planner, user, onClose }) => {
         />
         <div className="flex rounded-lg bg-muted p-0.5 text-sm" role="group" aria-label="Kind">
           {[
-            ["block", "Block", "only here"],
-            ["event", "Event", googleOn ? "on Google" : "here"],
+            ["block", "Block", "time for a task"],
+            ["event", "Event", googleOn ? "on Google" : "plans, appointments"],
           ].map(([id, label, note]) => (
             <button
               key={id}
