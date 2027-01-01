@@ -13,7 +13,7 @@ import Planner from "./components/Planner";
 import Log from "./components/Log";
 import WorkTracker from "./components/WorkTracker";
 import KnowledgeBase from "./components/KnowledgeBase";
-import CalendarView from "./components/CalendarView";
+import CalendarTab from "./components/calendar/CalendarTab";
 import Grades from "./components/Grades";
 import FocusTimer from "./components/FocusTimer";
 import HabitTracker from "./components/HabitTracker";
@@ -30,7 +30,7 @@ export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, sho
   { id: "plan", label: "Plan", component: <Planner user={user} /> },
   ...(showLog ? [{ id: "log", label: "Log", component: <Log user={user} /> }] : []),
   { id: "notes", label: "Knowledge", component: <KnowledgeBase user={user} /> },
-  { id: "calendar", label: "Calendar", component: <CalendarView user={user} /> },
+  { id: "calendar", label: "Calendar", component: <CalendarTab user={user} /> },
   ...(showGrades ? [{
     id: "grades",
     label: "Grades",

@@ -54,7 +54,7 @@ export function usePlanner(user, dateKeys) {
 
   const { addItem } = taskWrites;
   const addTodo = useCallback(
-    (parsed, dateKey) => {
+    (parsed, dateKey, minutes = 0) => {
       // "practice 4-6pm" is a fixed thing on that day.
       if (parsed.mode === "event")
         return addItem({ ...parsed, date: parsed.date || dateKey });
@@ -65,7 +65,7 @@ export function usePlanner(user, dateKeys) {
         plan: {
           date: dateKey,
           time: timeIsPlan ? parsed.time : "",
-          minutes: 0,
+          minutes,
         },
       });
     },
