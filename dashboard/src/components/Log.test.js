@@ -264,7 +264,10 @@ describe("details and settings", () => {
   });
 
   test("history edits the number and the day in place", () => {
-    const at = new Date("2026-12-30T17:45").getTime();
+    // Today, just after midnight, so "today" is what the row says whenever this runs.
+    const when = new Date();
+    when.setHours(0, 1, 0, 0);
+    const at = when.getTime();
     const log = mockLog({ exercises: [pushups], setsById: { p: [{ id: "a", at, value: 20 }] } });
     render(<Log user={user} />);
     tap("Pushups");
@@ -280,7 +283,10 @@ describe("details and settings", () => {
     const day = sheet().getByLabelText(/^Date for 20/);
     fireEvent.change(day, { target: { value: "dec 28" } });
     fireEvent.keyDown(day, { key: "Enter" });
-    expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, undefined, new Date("2026-12-28T17:45").getTime());
+    const dec28 = new Date(when);
+    dec28.setMonth(11, 28);
+    if (dec28 > when) dec28.setFullYear(dec28.getFullYear() - 1);
+    expect(log.editSet).toHaveBeenCalledWith("p", "a", 20, undefined, dec28.getTime());
     fireEvent.click(sheet().getByRole("button", { name: /^Delete 20/ }));
     expect(log.deleteSet).toHaveBeenCalledWith("p", "a");
   });
