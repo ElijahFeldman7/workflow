@@ -167,13 +167,13 @@ const QuickAdd = ({
             setCaret(-1);
           }}
           placeholder={placeholder || "Multi WS2 #multi /hw fri"}
-          className="flex-grow border border-border rounded-md px-4 py-2 text-sm bg-background text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          className="min-w-0 flex-1 border border-border rounded-md px-4 py-2 text-sm bg-background text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
           aria-label="Quick add"
         />
         <button
           onClick={commit}
           disabled={!parsed.title}
-          className="bg-primary text-primary-foreground px-5 py-2 rounded-md hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium text-sm"
+          className="flex-shrink-0 bg-primary text-primary-foreground px-5 py-2 rounded-md hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors font-medium text-sm"
         >
           Add
         </button>

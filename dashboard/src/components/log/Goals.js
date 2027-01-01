@@ -158,11 +158,11 @@ export const GoalSheet = ({ trackers, groups, onSave, onClose, currentBest = () 
         )}
 
         <div className="grid grid-cols-2 gap-2">
-          <label className="block">
+          <label className="block min-w-0">
             <span className="text-xs text-muted-foreground">From</span>
             <input type="date" value={start} onChange={(event) => setStart(event.target.value)} aria-label="From" className={`${field} mt-1`} />
           </label>
-          <label className="block">
+          <label className="block min-w-0">
             <span className="text-xs text-muted-foreground">By</span>
             <input type="date" value={end} onChange={(event) => setEnd(event.target.value)} aria-label="By" className={`${field} mt-1`} />
           </label>

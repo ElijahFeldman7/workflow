@@ -38,11 +38,11 @@ const TimeRange = ({ start, end, onChange }) => {
   };
   return (
     <div className="grid grid-cols-2 gap-2">
-      <label className="block">
+      <label className="block min-w-0">
         <span className="text-xs text-muted-foreground">Start</span>
         <input type="time" step={300} value={timeOf(start)} onChange={(e) => set("start", e.target.value)} aria-label="Start time" className={`${timeField} mt-1`} />
       </label>
-      <label className="block">
+      <label className="block min-w-0">
         <span className="text-xs text-muted-foreground">End</span>
         <input type="time" step={300} value={timeOf(end)} onChange={(e) => set("end", e.target.value)} aria-label="End time" className={`${timeField} mt-1`} />
       </label>

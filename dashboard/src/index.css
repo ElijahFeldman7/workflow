@@ -384,3 +384,17 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .tab-jiggle, .tab-tray { animation: none; }
 }
+
+/* iPhone Safari gives date and time fields a built-in minimum width, so two
+   side by side spill off the screen. Let them shrink like any other field. */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+}
