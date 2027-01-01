@@ -36,12 +36,13 @@ describe("time grid", () => {
     expect(selectionRange(600, 602)).toEqual({ start: 600, end: 615 });
   });
 
-  test("a day: Google's events and planned blocks side by side, untimed ones on top", () => {
+  test("a day: Google's events and planned blocks side by side, untimed ones in the list", () => {
     const google = { id: "gcal:a", source: "google", title: "APUSH", when: { mode: "event", date: "2026-12-31", time: "12:40", endTime: "14:10" } };
     const block = { id: "task:t", source: "task", title: "USACO", done: false, when: { mode: "due", date: "", time: "", endTime: "" }, plan: { date: "2026-12-31", time: "13:00", minutes: 240 } };
     const tray = { id: "task:s", source: "task", title: "Sheets", done: false, when: { mode: "due", date: "", time: "", endTime: "" }, plan: { date: "2026-12-31", time: "", minutes: 0 } };
-    const { allDay, blocks } = dayContents([google, block, tray], "2026-12-31");
-    expect(allDay.map((e) => e.title)).toEqual(["Sheets"]);
+    const { allDay, blocks, tray: list } = dayContents([google, block, tray], "2026-12-31");
+    expect(allDay).toEqual([]);
+    expect(list.map((e) => e.title)).toEqual(["Sheets"]);
     expect(blocks.map((b) => [b.item.title, b.kind, b.start, b.end, b.columns])).toEqual([
       ["APUSH", "google", 760, 850, 2],
       ["USACO", "block", 780, 1020, 2],

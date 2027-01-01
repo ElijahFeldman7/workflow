@@ -73,15 +73,15 @@ export function kindOf(entry) {
   return "block";
 }
 
-/** A day's contents: all-day chips on top, and timed blocks laid out side by side. */
-export function dayContents(entries, dateKey, isDone = (entry) => entry.done) {
+/**
+ * A day's contents: all-day events on top, timed blocks laid out side by side,
+ * and the day's list (planned for the day, not given a time yet).
+ */
+export function dayContents(entries, dateKey) {
   const { fixed, timed, tray } = dayEntries(entries, dateKey);
-  const allDay = [
-    ...fixed.filter((entry) => !entry.when.time),
-    ...tray.filter((entry) => !isDone(entry)),
-  ];
+  const allDay = fixed.filter((entry) => !entry.when.time);
   const blocks = layoutBlocks(dayBlocks(fixed, timed).map((block) => ({ ...block, kind: kindOf(block.item) })));
-  return { allDay, blocks };
+  return { allDay, blocks, tray };
 }
 
 /** Length of a planned block, or of an event from its times. */

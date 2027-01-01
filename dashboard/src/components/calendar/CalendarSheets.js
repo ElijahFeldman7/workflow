@@ -159,12 +159,12 @@ export const EntrySheet = ({ entry, planner, user, onClose }) => {
           {kind === "block" && (
             <button
               onClick={() => {
-                planner.unplan(entry);
+                planner.plan(entry, { time: "" });
                 onClose();
               }}
               className="h-10 rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted"
             >
-              Take off calendar
+              Back to list
             </button>
           )}
           {(kind === "event" || (google && editable)) && (

@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlanner } from "../../lib/usePlanner";
+import { useGoogleSync } from "../../lib/useGoogleSync";
+import { backlogGroups, carryOver } from "../../lib/planner";
+import BottomSheet from "../BottomSheet";
+import TaskPanel from "./TaskPanel";
 import { useNowMinutes } from "../../lib/useNow";
 import {
   VIEWS,
@@ -28,6 +32,7 @@ const HOUR = 52;
 const PX = HOUR / 60;
 const HOLD_MS = 280;
 const SLOP = 8;
+const SNAP_MIN = 15;
 
 const KIND_STYLE = {
   google: "bg-sky-500/20 border-sky-500 text-foreground",
@@ -58,7 +63,14 @@ const TimeCalendar = ({ user, onMonth }) => {
   const days = useMemo(() => daysFor(view, anchor), [view, anchor]);
   const planner = usePlanner(user, days);
   const { entries, isDone } = planner;
+  // Mounted here so Google's events stay current.
+  useGoogleSync(user);
   const now = useNowMinutes();
+  const [focusDay, setFocusDay] = useState(today);
+  const dayKey = days.includes(focusDay) ? focusDay : days.includes(today) ? today : days[0];
+  const [placing, setPlacing] = useState(null); // a task waiting for a time: tap (or drop) on the grid
+  const [hover, setHover] = useState(null); // where it would go: { dayIndex, start }
+  const [listOpen, setListOpen] = useState(false);
 
   const [creating, setCreating] = useState(null); // { dateKey, start, end }
   const [openId, setOpenId] = useState(null);
@@ -106,11 +118,15 @@ const TimeCalendar = ({ user, onMonth }) => {
   const contents = useMemo(
     () =>
       days.map((key) => {
-        const day = dayContents(entries, key, isDone);
+        const day = dayContents(entries, key);
         return { key, ...day };
       }),
-    [days, entries, isDone]
+    [days, entries]
   );
+  const focused = contents.find((day) => day.key === dayKey) || contents[0];
+  const groups = useMemo(() => backlogGroups(entries, [dayKey], isDone), [entries, dayKey, isDone]);
+  const leftover = useMemo(() => carryOver(entries, today, isDone), [entries, today, isDone]);
+  const toTime = focused.tray.filter((entry) => !isDone(entry)).length;
   const allDayRows = Math.max(0, ...contents.map((day) => day.allDay.length));
   const opened = openId ? entries.find((entry) => entry.id === openId) : null;
 
@@ -121,8 +137,13 @@ const TimeCalendar = ({ user, onMonth }) => {
     const onKey = (event) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName) || event.target.isContentEditable) return;
-      if (creating || openId) return;
+      if (creating || openId || listOpen) return;
       const k = event.key.toLowerCase();
+      if (k === "escape" && placing) {
+        setPlacing(null);
+        setHover(null);
+        return;
+      }
       if (k === "t") go(0);
       else if (k === "arrowleft" || k === "k") go(-1);
       else if (k === "arrowright" || k === "j") go(1);
@@ -135,7 +156,7 @@ const TimeCalendar = ({ user, onMonth }) => {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, creating, openId, onMonth]);
+  }, [go, creating, openId, listOpen, placing, onMonth]);
 
   // While something is being dragged on a touch screen, the page mustn't scroll.
   useEffect(() => {
@@ -159,6 +180,52 @@ const TimeCalendar = ({ user, onMonth }) => {
     };
   };
 
+  const lengthOf = (entry) => entry.plan?.minutes || 60;
+  const hoverAt = (entry, at) => ({ dayIndex: at.dayIndex, start: clamp(Math.floor(at.minutes / SNAP_MIN) * SNAP_MIN, 0, DAY_MINUTES - lengthOf(entry)) });
+
+  // Give a task from the list a time where it was dropped or tapped.
+  const place = (entry, at) => {
+    const { dayIndex, start } = hoverAt(entry, at);
+    const minutes = lengthOf(entry);
+    setOverrides((o) => ({ ...o, [entry.id]: { dayIndex, start, end: start + minutes } }));
+    planner.plan(entry, { date: days[dayIndex], time: timeOf(start), minutes });
+    setPlacing(null);
+    setHover(null);
+    buzz(10);
+  };
+
+  // Dragging a task from the list onto the grid, with a mouse. On a phone the
+  // list is in a sheet over the grid, so it's "Time it" and a tap instead.
+  const startListDrag = (entry, event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest("button, input")) return;
+    const x0 = event.clientX;
+    const y0 = event.clientY;
+    let dragging = false;
+    const over = (e) => {
+      const rect = columns.current?.getBoundingClientRect();
+      return rect && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= Math.max(rect.top, scroller.current.getBoundingClientRect().top) && e.clientY <= rect.bottom;
+    };
+    const move = (e) => {
+      if (!dragging && Math.hypot(e.clientX - x0, e.clientY - y0) > 5) {
+        dragging = true;
+        setPlacing(entry);
+      }
+      if (dragging) setHover(over(e) ? hoverAt(entry, pointAt(e)) : null);
+    };
+    const up = (e) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!dragging) return;
+      if (over(e)) place(entry, pointAt(e));
+      else {
+        setPlacing(null);
+        setHover(null);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   const canMove = (block) => block.kind !== "google" || isMovableGoogle(block.item);
 
   const onPointerDown = (event) => {
@@ -167,6 +234,12 @@ const TimeCalendar = ({ user, onMonth }) => {
     const blockEl = event.target.closest("[data-block]");
     const at = pointAt(event);
     const base = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, touch, at };
+
+    // Choosing a time for a task from the list: a tap puts it there.
+    if (placing) {
+      gesture.current = { ...base, type: "place" };
+      return;
+    }
 
     if (blockEl) {
       const dayIndex = Number(blockEl.dataset.day);
@@ -206,10 +279,15 @@ const TimeCalendar = ({ user, onMonth }) => {
 
   const onPointerMove = (event) => {
     const g = gesture.current;
+    if (!g && placing && event.pointerType === "mouse") setHover(hoverAt(placing, pointAt(event)));
     if (!g || g.pointerId !== event.pointerId) return;
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
     const far = Math.hypot(dx, dy) > SLOP;
+    if (g.type === "place") {
+      if (far) gesture.current = null; // a scroll, not a tap
+      return;
+    }
 
     if (g.type === "tap" || g.type === "tapEmpty") {
       if (!far) return;
@@ -263,7 +341,8 @@ const TimeCalendar = ({ user, onMonth }) => {
     if (!g || g.pointerId !== event.pointerId) return;
     clearTimeout(g.timer);
 
-    if (g.type === "tap" || g.type === "press") later(() => setOpenId(g.block.item.id));
+    if (g.type === "place") place(placing, g.at);
+    else if (g.type === "tap" || g.type === "press") later(() => setOpenId(g.block.item.id));
     else if (g.type === "tapEmpty") {
       const start = clamp(Math.floor(g.at.minutes / 30) * 30, 0, DAY_MINUTES - 60);
       later(() => setCreating({ dateKey: days[g.at.dayIndex], start, end: start + 60 }));
@@ -286,7 +365,10 @@ const TimeCalendar = ({ user, onMonth }) => {
       }
     } else if ((g.type === "move" || g.type === "resize") && drag) {
       const { dayIndex, start, end } = drag;
-      if (dayIndex !== g.dayIndex || start !== g.block.start || end !== g.block.end) save(g.block, dayIndex, start, end);
+      // Dropped on the list: back to the day's list, without a time.
+      const onList = g.type === "move" && g.block.kind === "block" && document.elementFromPoint?.(event.clientX, event.clientY)?.closest("[data-task-panel]");
+      if (onList) planner.plan(g.block.item, { time: "" });
+      else if (dayIndex !== g.dayIndex || start !== g.block.start || end !== g.block.end) save(g.block, dayIndex, start, end);
       setDrag(null);
     }
   };
@@ -336,7 +418,25 @@ const TimeCalendar = ({ user, onMonth }) => {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow">
+      <div className="flex min-h-0 flex-1 gap-4">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-card shadow">
+        {placing && (
+          <div role="status" className="absolute inset-x-3 top-2 z-40 flex items-center gap-3 rounded-xl bg-primary px-3 py-2 text-sm text-primary-foreground shadow-lg">
+            <span className="min-w-0 flex-1 truncate">
+              {hover ? "Let go to put " : "Tap a time for "}
+              <span className="font-semibold">{placing.title}</span>
+            </span>
+            <button
+              onClick={() => {
+                setPlacing(null);
+                setHover(null);
+              }}
+              className="rounded-md bg-white/15 px-2 py-1 text-xs font-medium hover:bg-white/25"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
         {/* Day names, and the all-day row under them. */}
         <div className="flex border-b border-border" style={swipeX ? { transform: `translateX(${swipeX * 0.4}px)` } : undefined}>
           <div className="w-12 flex-shrink-0" />
@@ -344,7 +444,13 @@ const TimeCalendar = ({ user, onMonth }) => {
             const d = new Date(`${key}T12:00`);
             const isToday = key === today;
             return (
-              <div key={key} className="min-w-0 flex-1 py-2 text-center">
+              <button
+                key={key}
+                onClick={() => setFocusDay(key)}
+                aria-label={`Plan ${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}`}
+                aria-pressed={key === dayKey}
+                className={`min-w-0 flex-1 py-2 text-center transition-colors ${key === dayKey && days.length > 1 ? "bg-muted/60" : ""}`}
+              >
                 <p className={`text-[11px] font-medium uppercase ${isToday ? "text-primary" : "text-muted-foreground"}`}>
                   {d.toLocaleDateString("en-US", { weekday: narrow ? "narrow" : "short" })}
                 </p>
@@ -355,7 +461,7 @@ const TimeCalendar = ({ user, onMonth }) => {
                 >
                   {d.getDate()}
                 </p>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -450,6 +556,16 @@ const TimeCalendar = ({ user, onMonth }) => {
                     );
                   })}
 
+                  {placing && hover && hover.dayIndex === dayIndex && (
+                    <div
+                      className={`pointer-events-none absolute inset-x-0.5 z-20 rounded-md border-l-[3px] px-1.5 py-0.5 text-xs shadow-lg ring-2 ring-primary/60 ${KIND_STYLE.block}`}
+                      style={{ top: hover.start * PX + 1, height: Math.max(18, lengthOf(placing) * PX - 2) }}
+                    >
+                      <p className="truncate font-medium">{placing.title}</p>
+                      <p className="truncate text-[11px] font-medium text-primary">{rangeLabel(hover.start, hover.start + lengthOf(placing))}</p>
+                    </div>
+                  )}
+
                   {drag && drag.dayIndex === dayIndex && (
                     <div
                       className={`pointer-events-none absolute inset-x-0.5 z-20 rounded-md border-l-[3px] px-1.5 py-0.5 text-xs shadow-lg ring-2 ring-primary/60 ${KIND_STYLE[drag.kind]}`}
@@ -483,6 +599,51 @@ const TimeCalendar = ({ user, onMonth }) => {
           </div>
         </div>
       </div>
+
+      <aside className="hidden w-80 flex-shrink-0 overflow-y-auto rounded-2xl bg-card p-3 shadow lg:block">
+        <TaskPanel
+          dayKey={dayKey}
+          today={today}
+          list={focused.tray}
+          timedCount={focused.blocks.filter((b) => b.kind === "block").length}
+          groups={groups}
+          leftover={leftover}
+          planner={planner}
+          onTimeIt={(entry) => setPlacing(entry)}
+          onDragStart={startListDrag}
+        />
+      </aside>
+      </div>
+
+      <button
+        onClick={() => setListOpen(true)}
+        className="mt-2 flex items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left shadow transition active:scale-[0.99] lg:hidden"
+      >
+        <span className="text-sm font-semibold text-foreground">{dayKey === today ? "Today" : new Date(`${dayKey}T12:00`).toLocaleDateString("en-US", { weekday: "long" })}</span>
+        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+          {toTime ? `${toTime} to time · ${focused.tray.filter((e) => !isDone(e)).map((e) => e.title).join(", ")}` : "Plan your day"}
+        </span>
+        <span className="text-muted-foreground" aria-hidden="true">⌃</span>
+      </button>
+      {listOpen && (
+        <BottomSheet onClose={() => setListOpen(false)} label="Plan">
+          <div className="px-3">
+            <TaskPanel
+              dayKey={dayKey}
+              today={today}
+              list={focused.tray}
+              timedCount={focused.blocks.filter((b) => b.kind === "block").length}
+              groups={groups}
+              leftover={leftover}
+              planner={planner}
+              onTimeIt={(entry) => {
+                setListOpen(false);
+                setPlacing(entry);
+              }}
+            />
+          </div>
+        </BottomSheet>
+      )}
 
       {creating && (
         <NewSheet
