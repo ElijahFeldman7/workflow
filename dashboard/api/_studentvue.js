@@ -212,9 +212,37 @@ function number(value) {
   return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : null;
 }
 
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// "12/15/2026", "12/15/26", "2026-12-15T00:00:00" or "/Date(1765756800000)/"
+// as "2026-12-15"; anything else as "".
 function dateKey(value) {
-  const match = String(value ?? "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  return match ? `${match[3]}-${match[1].padStart(2, "0")}-${match[2].padStart(2, "0")}` : "";
+  const text = String(value ?? "").trim();
+  let match = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b/);
+  if (match) {
+    const year = match[3].length === 2 ? `20${match[3]}` : match[3];
+    return `${year}-${pad2(match[1])}-${pad2(match[2])}`;
+  }
+  match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[1]}-${match[2]}-${match[3]}`;
+  match = text.match(/^\/Date\((-?\d+)/);
+  if (match) {
+    const d = new Date(Number(match[1]));
+    if (!Number.isNaN(d.getTime())) return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+  }
+  return "";
+}
+
+// The grid's date column has had different names; take the first that reads
+// as a date, preferring the ones that mean when it was due.
+function rowDate(row) {
+  const named = ["Date", "GBDueDate", "DueDate", "GBDate", "AssignedDate", "GBAssignedDate"];
+  const others = Object.keys(row || {}).filter((key) => /date/i.test(key) && !named.includes(key));
+  for (const key of [...named, ...others]) {
+    const found = dateKey(row[key]);
+    if (found) return found;
+  }
+  return "";
 }
 
 function parseClasses(html) {
@@ -262,7 +290,7 @@ function parseDetails(html) {
       possible: split.length === 2 ? number(split[1]) : number(points.replace(/points?\s*possible/i, "")),
       score: score.slice(0, 32),
       comment: textValue(row.GBNotes).slice(0, 1500),
-      date: dateKey(row.Date),
+      date: rowDate(row),
       gradedDate: "",
       excluded: /excused|exempt|not for grading/i.test(`${score} ${points} ${textValue(row.GBScoreType)}`),
     };
