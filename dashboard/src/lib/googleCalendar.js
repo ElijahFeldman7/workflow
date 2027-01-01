@@ -1,5 +1,6 @@
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { auth } from "../firebase";
+import { serverToken } from "./googleServer";
 import { DEFAULT_PRIORITY, toDateKey } from "../constants/work";
 
 // Read-only, permanently. Only the read scope is asked for, a token that still
@@ -62,14 +63,16 @@ function readStoredToken() {
   }
 }
 
-function storeToken(token) {
+function storeToken(token, expiresInSeconds) {
+  // A minute early, so a request never goes out on a token about to lapse.
+  const ttl = expiresInSeconds ? Math.min(TOKEN_TTL_MS, (expiresInSeconds - 60) * 1000) : TOKEN_TTL_MS;
   try {
     sessionStorage.setItem(
       TOKEN_KEY,
       JSON.stringify({
         token,
         uid: currentUid(),
-        expiresAt: Date.now() + TOKEN_TTL_MS,
+        expiresAt: Date.now() + ttl,
       })
     );
   } catch (e) {
@@ -128,8 +131,14 @@ export async function connect() {
 
 async function getToken() {
   const token = readStoredToken();
-  if (!token) throw new GoogleAuthRequired();
-  return token;
+  if (token) return token;
+  // Kept connected by our server: it hands out a fresh short-lived token.
+  const fresh = await serverToken();
+  if (fresh) {
+    storeToken(fresh.token, fresh.expiresIn);
+    return fresh.token;
+  }
+  throw new GoogleAuthRequired();
 }
 
 const SCOPE_REASONS = new Set([
@@ -160,8 +169,9 @@ function isScopeProblem(payload) {
   );
 }
 
-// GET only. There is no method or body to pass.
-async function api(path, params) {
+// GET only. There is no method or body to pass. A lapsed token is tried
+// again once, since the server may be able to hand out a new one.
+async function api(path, params, retried = false) {
   const token = await getToken();
   const url = new URL(`${API_BASE}${path}`);
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -175,6 +185,7 @@ async function api(path, params) {
 
   if (response.status === 401) {
     clearToken();
+    if (!retried) return api(path, params, true);
     throw new GoogleAuthRequired();
   }
   // Not an empty calendar: answering with nothing here would empty the cache.

@@ -94,7 +94,7 @@ const GoogleCalendarSync = ({ user }) => {
           label={sync.connected ? "Connected" : "Not connected"}
           hint={
             sync.connected
-              ? `${sync.config.calendarName || sync.config.calendarId} · ${relative(sync.config.lastSyncedAt)}`
+              ? `${sync.config.calendarName || sync.config.calendarId} · ${relative(sync.config.lastSyncedAt)}${sync.stayConnected ? " · stays connected" : ""}`
               : "Read-only"
           }
         >

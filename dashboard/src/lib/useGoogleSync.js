@@ -14,6 +14,7 @@ import {
   listEvents,
 } from "./googleCalendar";
 import { replaceGoogleEvents, clearGoogleEvents } from "./googleEvents";
+import { disconnectServer, serverStatus, startServerConnect } from "./googleServer";
 
 // Reads a Google calendar into its own cache and does nothing else.
 //
@@ -70,7 +71,23 @@ export function useGoogleSync(user) {
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const [needsAuth, setNeedsAuth] = useState(!hasToken());
+  // Whether our server can keep Google connected, and whether it does.
+  const [server, setServer] = useState({ configured: false, connected: false });
   const rerun = useRef(() => {});
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let live = true;
+    serverStatus().then((found) => {
+      if (!live) return;
+      setServer(found);
+      // Connected through the server: no need to ask again.
+      if (found.connected) setNeedsAuth(false);
+    });
+    return () => {
+      live = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -127,6 +144,9 @@ export function useGoogleSync(user) {
   const connectGoogle = useCallback(async () => {
     setStatus("connecting");
     setMessage("");
+    // Where the server can keep you connected, go through it: one grant that
+    // lasts, instead of a popup every hour.
+    if (server.configured && !server.connected && (await startServerConnect())) return true;
     try {
       await connect();
       setNeedsAuth(false);
@@ -164,9 +184,25 @@ export function useGoogleSync(user) {
       fail(err);
       return false;
     }
-  }, [config.calendarId, fail, saveConfig]);
+  }, [config.calendarId, fail, saveConfig, server.configured, server.connected]);
+
+  // Back from connecting through the server with no calendar picked yet:
+  // start with the main one, as the popup flow does.
+  useEffect(() => {
+    if (!user || !server.connected || config.calendarId) return;
+    listCalendars()
+      .then((list) => {
+        setCalendars(list);
+        const primary = list.find((entry) => entry.primary) || list[0];
+        if (primary) return saveConfig({ calendarId: primary.id, calendarName: primary.name, connectedAt: Date.now() });
+        return null;
+      })
+      .catch(fail);
+  }, [user, server.connected, config.calendarId, saveConfig, fail]);
 
   const disconnectGoogle = useCallback(async () => {
+    if (server.connected) await disconnectServer();
+    setServer((s) => ({ ...s, connected: false }));
     clearToken();
     setNeedsAuth(true);
     setCalendars([]);
@@ -176,7 +212,7 @@ export function useGoogleSync(user) {
     bumpEpoch(user.uid);
     await clearGoogleEvents(user.uid);
     await remove(ref(database, configPath(user.uid)));
-  }, [user]);
+  }, [user, server.connected]);
 
   const chooseCalendar = useCallback(
     async (calendarId) => {
@@ -281,6 +317,8 @@ export function useGoogleSync(user) {
     message,
     needsAuth,
     connected: !!config.calendarId,
+    // Kept connected by the server, so no reconnecting.
+    stayConnected: server.connected,
     connectGoogle,
     disconnectGoogle,
     chooseCalendar,

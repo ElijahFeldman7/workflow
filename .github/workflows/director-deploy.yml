@@ -41,7 +41,7 @@ jobs:
           set -e
           STAGE=$(mktemp -d)
           cp -a dashboard/build "$STAGE/build"
-          cp director/server.js director/package.json director/run.sh "$STAGE/"
+          cp director/server.js director/google.js director/package.json director/run.sh "$STAGE/"
           cp dashboard/api/_studentvue.js "$STAGE/studentvue.js"
           chmod +x "$STAGE/run.sh"
           cd "$STAGE"

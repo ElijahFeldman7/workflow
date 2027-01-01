@@ -113,6 +113,14 @@ app.post("/api/grades", express.json({ limit: "4kb" }), async (req, res) => {
   await respond(res, username, password);
 });
 
+// Staying connected to Google Calendar (read-only). If that file is missing or
+// broken, the rest of the site keeps running without it.
+try {
+  require("./google").mount(app, express);
+} catch (e) {
+  console.error("google routes off:", e.message);
+}
+
 // The default error handler would print parts of a malformed body.
 app.use("/api", (err, req, res, next) => {
   res.status(400).json({ status: "legacy-unavailable" });
