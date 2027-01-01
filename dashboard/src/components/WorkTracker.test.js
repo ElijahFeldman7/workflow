@@ -233,12 +233,13 @@ test("the calendar's day panel can add, edit and delete", () => {
     screen.getByRole("button", { name: /Delete Activity Fair/i })
   ).toBeInTheDocument();
 
+  // Events can be ticked off once their day comes; both of these are today.
   expect(
-    screen.queryByRole("checkbox", { name: /Activity Fair/i })
-  ).not.toBeInTheDocument();
+    screen.getByRole("checkbox", { name: /Activity Fair/i })
+  ).toBeInTheDocument();
   expect(
-    screen.queryByRole("checkbox", { name: /Orientation/i })
-  ).not.toBeInTheDocument();
+    screen.getByRole("checkbox", { name: /Orientation/i })
+  ).toBeInTheDocument();
 });
 
 test("calendar chips tick off deadlines and open events", () => {
@@ -251,10 +252,6 @@ test("calendar chips tick off deadlines and open events", () => {
     expect.anything(),
     expect.objectContaining({ done: true })
   );
-
-  expect(
-    screen.queryByRole("checkbox", { name: /Mark Activity Fair/i })
-  ).not.toBeInTheDocument();
 
   const chip = screen.getAllByRole("button", { name: /Open Activity Fair/i })[0];
   expect(chip).toBeInTheDocument();

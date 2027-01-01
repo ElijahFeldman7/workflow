@@ -13,6 +13,7 @@ import {
   priorityOf,
   typeChip,
   typeLabel,
+  todayKey,
 } from "../constants/work";
 import Dropdown from "./Dropdown";
 
@@ -237,8 +238,11 @@ const WorkList = ({
   const filterHandler = (kind, value) =>
     onToggleFilter && value ? () => onToggleFilter(kind, value) : undefined;
 
+  // A test or contest can't be finished early, but once its day comes it can
+  // be checked off like anything else.
+  const upcomingEvent = (item) => item.when.mode === "event" && !isDone(item) && (!item.when.date || item.when.date > todayKey());
   const box = (item) =>
-    item.when.mode === "event" ? (
+    upcomingEvent(item) ? (
       <EventMark />
     ) : (
       <DoneBox
@@ -422,7 +426,21 @@ const WorkList = ({
                         />
                       )}
 
-                      <div className="min-w-0 flex-1">{title(item)}</div>
+                      <div className="min-w-0 flex-1">
+                        {title(item)}
+                        {/* Phones have no room beside the name, so the essentials go under it. */}
+                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground sm:hidden">
+                          {[
+                            item.when.date && <span key="date" className="flex-shrink-0">{dateCell(item)}</span>,
+                            space && <span key="class" className="min-w-0 truncate">{space.name}</span>,
+                            (item.priority === "high" || item.priority === "insane") && !filed && (
+                              <span key="priority" className={`flex-shrink-0 ${item.priority === "insane" ? "font-bold text-destructive" : ""}`}>{priority.label}</span>
+                            ),
+                          ]
+                            .filter(Boolean)
+                            .flatMap((part, i) => (i ? [<span key={`dot${i}`} aria-hidden="true" className="flex-shrink-0">·</span>, part] : [part]))}
+                        </div>
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-3 flex-shrink-0">
