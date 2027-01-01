@@ -59,7 +59,6 @@ const UserSettings = ({ user }) => {
 
   const startTabs = [
     ["work", "Work"],
-    ["plan", "Plan"],
     workPrefs.showLog && ["log", "Log"],
     ["notes", "Knowledge"],
     ["calendar", "Calendar"],
@@ -136,7 +135,7 @@ const UserSettings = ({ user }) => {
         <Row label="Start on">
           <Dropdown
             label="Startup tab"
-            value={startTabs.some(([id]) => id === workPrefs.startTab) ? workPrefs.startTab : "work"}
+            value={startTabs.some(([id]) => id === workPrefs.startTab) ? workPrefs.startTab : workPrefs.startTab === "plan" ? "calendar" : "work"}
             onChange={(id) => setWorkPref("startTab", id)}
             options={startTabs.map(([id, label]) => ({ value: id, label }))}
             className={selectClass}

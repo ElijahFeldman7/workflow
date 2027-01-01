@@ -35,8 +35,8 @@ jest.mock("./firebase", () => ({
 jest.mock("./components/BottomNav", () => (props) => (
   <div data-testid="bottom-nav" data-active={props.activeTab} />
 ));
-jest.mock("./components/Planner", () => () => (
-  <div data-testid="planner">Planner</div>
+jest.mock("./components/calendar/CalendarTab", () => () => (
+  <div data-testid="calendar-view">CalendarTab</div>
 ));
 jest.mock("./components/WorkTracker", () => () => (
   <div data-testid="work-tracker">WorkTracker</div>
@@ -193,7 +193,8 @@ describe("App component", () => {
       await waitFor(() => {
         expect(screen.getByText("Workflow")).toBeInTheDocument();
       });
-      expect(screen.getByText("Plan")).toBeInTheDocument();
+      expect(screen.getByText("Calendar")).toBeInTheDocument();
+      expect(screen.queryByText("Plan")).toBeNull();
     });
 
     test("renders WorkTracker by default", async () => {
@@ -210,11 +211,6 @@ describe("App component", () => {
         expect(screen.getByTestId("work-tracker")).toBeInTheDocument();
       });
 
-      fireEvent.click(screen.getByText("Plan"));
-      await waitFor(() => {
-        expect(screen.getByTestId("planner")).toBeInTheDocument();
-      });
-
       fireEvent.click(screen.getByText("Knowledge"));
       await waitFor(() => {
         expect(screen.getByTestId("knowledge-base")).toBeInTheDocument();
@@ -222,7 +218,7 @@ describe("App component", () => {
       expect(screen.getByText("Knowledge")).toHaveClass(
         "bg-primary/15 text-primary"
       );
-      expect(screen.getByText("Plan")).not.toHaveClass(
+      expect(screen.getByText("Work")).not.toHaveClass(
         "bg-primary/15 text-primary"
       );
 
@@ -525,14 +521,14 @@ describe("App component", () => {
       );
     });
 
-    test("a home-screen shortcut opens its tab once, then clears the URL", async () => {
+    test("a home-screen shortcut opens its tab once, then clears the URL (old Plan links open Calendar)", async () => {
       window.history.replaceState(null, "", "/app?tab=plan");
       renderApp();
 
       await waitFor(() =>
-        expect(screen.getByTestId("bottom-nav")).toHaveAttribute("data-active", "plan")
+        expect(screen.getByTestId("bottom-nav")).toHaveAttribute("data-active", "calendar")
       );
-      expect(screen.getByTestId("planner")).toBeInTheDocument();
+      expect(screen.getByTestId("calendar-view")).toBeInTheDocument();
       expect(window.location.search).toBe("");
     });
 
@@ -548,7 +544,7 @@ describe("App component", () => {
     test("opens on the startup tab picked in Settings", async () => {
       localStorage.setItem("workPrefs", JSON.stringify({ startTab: "plan" }));
       renderApp();
-      await waitFor(() => expect(screen.getByTestId("planner")).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId("calendar-view")).toBeInTheDocument());
       localStorage.removeItem("workPrefs");
     });
 
@@ -566,7 +562,6 @@ describe("App component", () => {
     test("navItems array is correctly structured", () => {
       const expectedNavItems = [
         { id: "work", label: "Work" },
-        { id: "plan", label: "Plan" },
         { id: "notes", label: "Knowledge" },
         { id: "calendar", label: "Calendar" },
         { id: "focus", label: "Focus" },

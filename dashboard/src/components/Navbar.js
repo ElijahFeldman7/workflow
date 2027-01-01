@@ -1,6 +1,16 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { logout } from "../firebase";
 import { useDarkMode } from "../context/DarkModeContext";
+import { useWorkPrefs } from "../lib/workPrefs";
+import { splitTabs } from "../lib/tabOrder";
+
+// Moves one id to where another is, for dragging tabs into a new order.
+export function moveTab(ids, id, over) {
+  if (id === over || !ids.includes(id) || !ids.includes(over)) return ids;
+  const rest = ids.filter((x) => x !== id);
+  const at = rest.indexOf(over) + (ids.indexOf(id) < ids.indexOf(over) ? 1 : 0);
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}
 
 const Navbar = ({
   activeTab,
@@ -11,6 +21,37 @@ const Navbar = ({
 }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const { isDarkMode, toggleDarkMode } = useDarkMode();
+  const [prefs, setPref] = useWorkPrefs();
+  // The same order the phone bar uses: its tabs first, then the rest.
+  const ordered = splitTabs(navItems, prefs.tabOrder, Infinity).primary;
+  const [preview, setPreview] = useState(null); // { id, ids } while dragging
+  const skipClick = useRef(false);
+  const shown = preview ? preview.ids.map((id) => ordered.find((item) => item.id === id)).filter(Boolean) : ordered;
+
+  // Drag a tab sideways to move it. A plain click still opens it.
+  const startDrag = (id, event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const x0 = event.clientX;
+    let ids = ordered.map((item) => item.id);
+    let dragging = false;
+    const move = (e) => {
+      if (!dragging && Math.abs(e.clientX - x0) < 6) return;
+      dragging = true;
+      const over = document.elementFromPoint?.(e.clientX, e.clientY)?.closest("[data-nav-id]")?.getAttribute("data-nav-id");
+      if (over) ids = moveTab(ids, id, over);
+      setPreview({ id, ids });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!dragging) return;
+      skipClick.current = true;
+      setPreview(null);
+      setPref("tabOrder", ids);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
 
   const pickTab = (id) => {
     setActiveTab(id);
@@ -46,12 +87,22 @@ const Navbar = ({
             </div>
 
             <nav className="hidden lg:flex space-x-2">
-              {navItems.map((item) => (
+              {shown.map((item) => (
                 <button
                   key={item.id}
-                  onClick={() => pickTab(item.id)}
+                  data-nav-id={item.id}
+                  onPointerDown={(event) => startDrag(item.id, event)}
+                  onClick={() => {
+                    if (skipClick.current) {
+                      skipClick.current = false;
+                      return;
+                    }
+                    pickTab(item.id);
+                  }}
+                  title="Drag to reorder"
                   className={`
-                    px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200
+                    select-none px-3 py-2 rounded-md text-sm font-medium transition-colors duration-200
+                    ${preview?.id === item.id ? "ring-2 ring-primary/50 cursor-grabbing" : ""}
                     ${
                       activeTab === item.id
                         ? "bg-primary/15 text-primary"

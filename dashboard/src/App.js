@@ -9,7 +9,6 @@ import Landing from "./components/landing/Landing";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 
-import Planner from "./components/Planner";
 import Log from "./components/Log";
 import WorkTracker from "./components/WorkTracker";
 import KnowledgeBase from "./components/KnowledgeBase";
@@ -27,7 +26,6 @@ import { clearCache } from "./lib/localCache";
 
 export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, showLog, hideHabits }) => [
   { id: "work", label: "Work", component: <WorkTracker user={user} /> },
-  { id: "plan", label: "Plan", component: <Planner user={user} /> },
   ...(showLog ? [{ id: "log", label: "Log", component: <Log user={user} /> }] : []),
   { id: "notes", label: "Knowledge", component: <KnowledgeBase user={user} /> },
   { id: "calendar", label: "Calendar", component: <CalendarTab user={user} /> },
@@ -52,8 +50,10 @@ const Dashboard = ({ user }) => {
   useWarmData(user.uid);
   const [selectedTab, setActiveTab] = useState(() => {
     const ids = buildNavItems(user, "", preferences).map((item) => item.id);
-    const startTab = ids.includes(preferences.startTab) ? preferences.startTab : "work";
-    return tabFromUrl(ids) || startTab;
+    // Plan became part of Calendar; old shortcuts and settings land there.
+    const alias = (id) => (id === "plan" ? "calendar" : id);
+    const startTab = ids.includes(alias(preferences.startTab)) ? alias(preferences.startTab) : "work";
+    return tabFromUrl(ids, alias) || startTab;
   });
   // A home-screen shortcut like ?tab=plan is used once, then dropped from the URL.
   useEffect(() => {

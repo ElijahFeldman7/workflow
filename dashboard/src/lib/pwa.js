@@ -31,8 +31,8 @@ export function isStandalone() {
 }
 
 // ?tab=plan opens straight to a tab (used by the home-screen shortcuts).
-export function tabFromUrl(validIds) {
+export function tabFromUrl(validIds, alias = (id) => id) {
   if (typeof window === "undefined") return null;
-  const id = new URLSearchParams(window.location.search).get("tab");
+  const id = alias(new URLSearchParams(window.location.search).get("tab"));
   return id && validIds.includes(id) ? id : null;
 }

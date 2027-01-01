@@ -4,7 +4,7 @@ import BottomNav, { splitTabs, swapTabs, openTabEditor } from "./BottomNav";
 
 const navItems = [
   { id: "work", label: "Work" },
-  { id: "plan", label: "Plan" },
+  { id: "log", label: "Log" },
   { id: "notes", label: "Knowledge" },
   { id: "calendar", label: "Calendar" },
   { id: "focus", label: "Focus" },
@@ -15,7 +15,7 @@ const navItems = [
 const setup = (overrides = {}) => {
   const props = {
     navItems,
-    activeTab: "plan",
+    activeTab: "log",
     setActiveTab: jest.fn(),
     onOpenSettings: jest.fn(),
     onSignOut: jest.fn(),
@@ -34,16 +34,16 @@ const pointer = (target, type, x = 0, y = 0) =>
 beforeEach(() => localStorage.clear());
 
 describe("splitTabs", () => {
-  test("puts work first, then the planner and tops up from the remaining tabs in order", () => {
+  test("puts work first, then the calendar and tops up from the remaining tabs in order", () => {
     const { primary, rest } = splitTabs(navItems);
-    expect(primary.map((item) => item.id)).toEqual(["work", "plan", "calendar", "focus"]);
+    expect(primary.map((item) => item.id)).toEqual(["work", "calendar", "log", "focus"]);
     expect(rest.map((item) => item.id)).toEqual(["notes", "habits", "links"]);
   });
 
   test("includes grades when it is turned on", () => {
     const withGrades = [...navItems, { id: "grades", label: "Grades" }];
     expect(splitTabs(withGrades).primary.map((item) => item.id)).toEqual([
-      "work", "plan", "calendar", "grades",
+      "work", "calendar", "log", "grades",
     ]);
   });
 
@@ -58,7 +58,7 @@ test("the bar is phone-only, clears the home indicator, and marks the open tab",
   setup();
   expect(bar().className).toContain("lg:hidden");
   expect(bar().className).toContain("safe-area-inset-bottom");
-  expect(within(bar()).getByRole("button", { name: "Plan" })).toHaveAttribute("aria-current", "page");
+  expect(within(bar()).getByRole("button", { name: "Log" })).toHaveAttribute("aria-current", "page");
 });
 
 test("tapping a tab switches to it", () => {
@@ -111,8 +111,8 @@ test("escape and tapping outside close the sheet after it slides away", async ()
 });
 
 test("a saved order wins, and hidden tabs in it are skipped", () => {
-  const { primary } = splitTabs(navItems, ["links", "log", "plan"]);
-  expect(primary.map((item) => item.id)).toEqual(["links", "plan", "work", "calendar"]);
+  const { primary } = splitTabs(navItems, ["links", "plan", "log"]);
+  expect(primary.map((item) => item.id)).toEqual(["links", "log", "work", "calendar"]);
 });
 
 test("swapping trades places in the bar or brings a tab in", () => {
@@ -129,8 +129,8 @@ test("tapping two tabs while editing swaps them and remembers it", () => {
   fireEvent.click(within(editor).getByRole("button", { name: "Links" }));
   fireEvent.click(within(bar()).getByRole("button", { name: "Calendar" }));
 
-  expect(barLabels()).toEqual(["Work", "Plan", "Links", "Focus", "More"]);
-  expect(JSON.parse(localStorage.getItem("workPrefs")).tabOrder).toEqual(["work", "plan", "links", "focus"]);
+  expect(barLabels()).toEqual(["Work", "Links", "Log", "Focus", "More"]);
+  expect(JSON.parse(localStorage.getItem("workPrefs")).tabOrder).toEqual(["work", "links", "log", "focus"]);
   expect(props.setActiveTab).not.toHaveBeenCalled();
 
   fireEvent.click(within(editor).getByRole("button", { name: "Done" }));
@@ -158,8 +158,8 @@ test("holding a tab opens the editor, and dragging it onto another swaps them", 
   jest.useFakeTimers();
   const props = setup();
   const work = within(bar()).getByRole("button", { name: "Work" });
-  const plan = within(bar()).getByRole("button", { name: "Plan" });
-  document.elementFromPoint = () => plan;
+  const log = within(bar()).getByRole("button", { name: "Log" });
+  document.elementFromPoint = () => log;
 
   pointer(work, "pointerdown");
   act(() => jest.advanceTimersByTime(500));
@@ -169,7 +169,7 @@ test("holding a tab opens the editor, and dragging it onto another swaps them", 
   pointer(window, "pointerup", 90, 0);
   fireEvent.click(work);
 
-  expect(barLabels().slice(0, 2)).toEqual(["Plan", "Work"]);
+  expect(barLabels().slice(0, 3)).toEqual(["Log", "Calendar", "Work"]);
   expect(props.setActiveTab).not.toHaveBeenCalled();
   delete document.elementFromPoint;
   jest.useRealTimers();

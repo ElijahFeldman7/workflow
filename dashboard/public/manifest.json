@@ -42,17 +42,6 @@
       ]
     },
     {
-      "name": "Plan today",
-      "short_name": "Plan",
-      "url": "/app?tab=plan",
-      "icons": [
-        {
-          "src": "/icons/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
       "name": "Work",
       "short_name": "Work",
       "url": "/app?tab=work",
@@ -64,7 +53,7 @@
       ]
     },
     {
-      "name": "Calendar",
+      "name": "Plan today",
       "short_name": "Calendar",
       "url": "/app?tab=calendar",
       "icons": [

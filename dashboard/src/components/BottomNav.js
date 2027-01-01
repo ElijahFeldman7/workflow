@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import BottomSheet from "./BottomSheet";
 import { useWorkPrefs } from "../lib/workPrefs";
 import { useSwipeDown } from "../lib/useSwipeDown";
+import { splitTabs } from "../lib/tabOrder";
+
+export { splitTabs };
 
 // Phone-only tab bar. The first few tabs sit at the bottom within thumb
 // reach; everything else, plus settings and sign out, is under "More".
 // Holding the bar (or Settings > Edit bottom bar) lets you drag to rearrange.
 
-const PRIMARY_ORDER = ["work", "plan", "log", "calendar", "grades", "focus"];
 export const PRIMARY_COUNT = 4;
 const HOLD_MS = 450;
 const EDIT_EVENT = "edittabbar";
@@ -34,14 +36,6 @@ const TabIcon = ({ id, className = "w-6 h-6" }) => (
   </svg>
 );
 
-// The chosen tabs first, then the default priority, topped up from the rest.
-export function splitTabs(navItems, order = [], count = PRIMARY_COUNT) {
-  const byId = new Map(navItems.map((item) => [item.id, item]));
-  const ids = new Set([...order, ...PRIMARY_ORDER, ...byId.keys()]);
-  const primary = [...ids].map((id) => byId.get(id)).filter(Boolean).slice(0, count);
-  return { primary, rest: navItems.filter((item) => !primary.includes(item)) };
-}
-
 // Two bar tabs trade places; a tab from outside takes over the bar slot.
 export function swapTabs(barIds, a, b) {
   if (a === b || (!barIds.includes(a) && !barIds.includes(b))) return barIds;
@@ -67,7 +61,8 @@ const BottomNav = ({ navItems, activeTab, setActiveTab, onOpenSettings, onSignOu
   swapRef.current = (a, b) => {
     const barIds = primary.map((item) => item.id);
     const next = swapTabs(barIds, a, b);
-    if (next !== barIds) setPref("tabOrder", next);
+    // Keep the rest of the order (the laptop bar shows every tab in it).
+    if (next !== barIds) setPref("tabOrder", [...next, ...(prefs.tabOrder || []).filter((id) => !next.includes(id))]);
   };
 
   const startEditing = () => {
