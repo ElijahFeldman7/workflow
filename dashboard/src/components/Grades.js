@@ -4,6 +4,7 @@ import { STUDENTVUE, courseKey, fcpsLetter, gradeTrend, trendProblem, parseScore
 import GradeTrend from "./GradeTrend";
 import Dropdown from "./Dropdown";
 import { loadSavedGrades, rememberGradeConnection, saveGrades, shouldReconnectGrades, useLegacyGrades } from "../lib/useLegacyGrades";
+import { forgetLogin, hasSavedLogin, loadLogin, saveLogin } from "../lib/gradeCredentials";
 import { schoolYearFor, syncStudentVueClasses } from "../lib/studentvueClasses";
 
 const quiet = "rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50";
@@ -267,10 +268,28 @@ function RecentGrades({ items, onSelect }) {
   );
 }
 
+// The last choice for "Keep me signed in", so the box starts as you left it.
+const keepKey = "gradeKeepSignedIn";
+const keepDefault = () => {
+  try {
+    return localStorage.getItem(keepKey) === "1";
+  } catch {
+    return false;
+  }
+};
+const rememberKeepChoice = (on) => {
+  try {
+    localStorage.setItem(keepKey, on ? "1" : "0");
+  } catch {
+    // Only the checkbox's default is lost.
+  }
+};
+
 function Connection({ saved, open, onOpen, resume, legacy, snapshot, importing, status, onConnect, onImport, onDisconnect }) {
   const buttonRef = useRef(null);
   const studentId = useRef(null);
   const password = useRef(null);
+  const keep = useRef(null);
   const close = () => {
     onOpen(false);
     buttonRef.current?.focus();
@@ -279,7 +298,7 @@ function Connection({ saved, open, onOpen, resume, legacy, snapshot, importing, 
     event.preventDefault();
     const username = studentId.current.value.trim();
     const secret = password.current.value;
-    if (username && secret) onConnect(username, secret);
+    if (username && secret) onConnect(username, secret, Boolean(keep.current?.checked));
   };
 
   const reconnect = useCallback(() => {
@@ -340,6 +359,10 @@ function Connection({ saved, open, onOpen, resume, legacy, snapshot, importing, 
                 <label className="grid gap-1 text-xs text-muted-foreground">
                   FCPS password
                   <input ref={password} name="password" autoComplete="current-password" className={input} type="password" maxLength={256} required disabled={legacy.busy || importing} />
+                </label>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <input ref={keep} type="checkbox" name="keep" defaultChecked={keepDefault()} onChange={(event) => rememberKeepChoice(event.target.checked)} disabled={legacy.busy || importing} />
+                  Keep me signed in on this device
                 </label>
                 {legacy.busy ? (
                   <button type="button" className={quiet} onClick={onDisconnect}>Cancel sign-in</button>
@@ -417,16 +440,25 @@ export default function Grades({ user, active = true, showGraph = false }) {
       setStatus(messages[result.status] || messages.unavailable);
     }
   }, []);
+  // A sign-in to keep once FCPS accepts it.
+  const pendingLogin = useRef(null);
   const handleLegacyResult = useCallback((result) => {
     let shown = result;
     if (result.status === "ok" && !result.partial) {
       shown = { ...result, updatedAt: Date.now() };
       saveGrades(uid, shown);
+      if (pendingLogin.current) {
+        saveLogin(uid, pendingLogin.current.username, pendingLogin.current.password);
+        pendingLogin.current = null;
+      }
     }
     if (result.status === "ok") rememberGradeConnection(uid, true);
     if (result.status === "legacy-sign-in-failed" || result.status === "legacy-paused") {
       // A mistyped password hides the saved grades but does not delete them.
       rememberGradeConnection(uid, false, true);
+      // A kept password FCPS turns down is no use; ask again.
+      forgetLogin(uid);
+      pendingLogin.current = null;
       clearGrades();
       previous.current = loadSavedGrades(uid);
       setAuthOpen(true);
@@ -466,6 +498,8 @@ export default function Grades({ user, active = true, showGraph = false }) {
   }, [active]);
 
   const disconnect = () => {
+    forgetLogin(uid);
+    pendingLogin.current = null;
     legacy.disconnect();
     rememberGradeConnection(uid, false);
     setResume(false);
@@ -474,7 +508,12 @@ export default function Grades({ user, active = true, showGraph = false }) {
     setStatus("");
     setAuthOpen(false);
   };
-  const connect = (username, password) => {
+  const connect = (username, password, remember) => {
+    if (remember) pendingLogin.current = { username, password };
+    else if (remember === false) {
+      pendingLogin.current = null;
+      forgetLogin(uid);
+    }
     setResume(false);
     // Show the saved grades right away while the new ones load.
     const cached = loadSavedGrades(uid);
@@ -488,6 +527,18 @@ export default function Grades({ user, active = true, showGraph = false }) {
     setStatus("");
     legacy.connect(username, password);
   };
+  // Signed in before with "Keep me signed in": do it again on opening.
+  const autoSignIn = useRef(false);
+  useEffect(() => {
+    if (autoSignIn.current || !uid || !hasSavedLogin(uid) || legacy.connected || legacy.busy) return;
+    autoSignIn.current = true;
+    loadLogin(uid).then((login) => {
+      if (login) connect(login.username, login.password);
+    });
+    // Once per opening; connect changes every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, legacy.connected, legacy.busy]);
+
   const importGrades = async () => {
     setImporting(true);
     setStatus("");

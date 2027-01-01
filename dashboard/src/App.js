@@ -24,6 +24,7 @@ import { tabFromUrl } from "./lib/pwa";
 import { isTabShown } from "./lib/tabOrder";
 import { useWarmData } from "./lib/useWarmData";
 import { clearCache } from "./lib/localCache";
+import { forgetLogin } from "./lib/gradeCredentials";
 
 export const buildNavItems = (user, activeTab, prefs) => allNavItems(user, activeTab, prefs).filter(
   (item) => item.hidden || isTabShown(prefs, item.id)
@@ -115,7 +116,10 @@ function App() {
       if (previousUid.current !== currentUser?.uid) rememberGradeConnection(previousUid.current, false);
       previousUid.current = currentUser?.uid;
       // Signed out, here or in another tab: leave no copy of the data behind.
-      if (!currentUser) clearCache();
+      if (!currentUser) {
+        clearCache();
+        forgetLogin();
+      }
       setUser(currentUser);
       setLoading(false);
     });
