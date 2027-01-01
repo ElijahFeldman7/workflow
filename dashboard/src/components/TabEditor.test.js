@@ -40,3 +40,16 @@ test("visibility helpers", () => {
   expect(isTabShown({ showGrades: false }, "grades")).toBe(false);
   expect(tabShownChange({ hiddenTabs: ["focus"] }, "focus", true)).toEqual(["hiddenTabs", []]);
 });
+
+test("re-tapping a tab tells that tab, and only that tab", async () => {
+  const { onTabReselect, TAB_RESELECT } = await import("../lib/tabOrder");
+  const grades = jest.fn();
+  const stop = onTabReselect("grades", grades);
+  window.dispatchEvent(new CustomEvent(TAB_RESELECT, { detail: "log" }));
+  expect(grades).not.toHaveBeenCalled();
+  window.dispatchEvent(new CustomEvent(TAB_RESELECT, { detail: "grades" }));
+  expect(grades).toHaveBeenCalledTimes(1);
+  stop();
+  window.dispatchEvent(new CustomEvent(TAB_RESELECT, { detail: "grades" }));
+  expect(grades).toHaveBeenCalledTimes(1);
+});

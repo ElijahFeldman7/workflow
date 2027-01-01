@@ -50,6 +50,7 @@ import {
   startingExtras,
 } from "../lib/log";
 import { todayKey } from "../constants/work";
+import { onTabReselect } from "../lib/tabOrder";
 
 const NO_SELECT = "select-none [-webkit-touch-callout:none] [&_input]:select-text";
 
@@ -285,6 +286,7 @@ const Log = ({ user }) => {
   const [goalEditing, setGoalEditing] = useState(null);
   const [goalOpen, setGoalOpen] = useState(null);
   const [view, setView] = useState(null); // a group's page, by name
+  useEffect(() => onTabReselect("log", () => setView(null)), []);
   const [quickId, setQuickId] = useState(null); // tracker open in the popup
   const [options, setOptions] = useState(false);
   const [purging, setPurging] = useState(null); // asked to delete forever

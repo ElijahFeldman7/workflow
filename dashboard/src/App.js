@@ -21,7 +21,7 @@ import UserSettings from "./components/UserSettings";
 import { useWorkPrefs } from "./lib/workPrefs";
 import { rememberGradeConnection } from "./lib/useLegacyGrades";
 import { tabFromUrl } from "./lib/pwa";
-import { isTabShown } from "./lib/tabOrder";
+import { isTabShown, TAB_RESELECT } from "./lib/tabOrder";
 import { useWarmData } from "./lib/useWarmData";
 import { clearCache } from "./lib/localCache";
 import { forgetLogin } from "./lib/gradeCredentials";
@@ -74,6 +74,11 @@ const Dashboard = ({ user }) => {
   const shownIds = buildNavItems(user, "", preferences).map((item) => item.id);
   const activeTab = shownIds.includes(selectedTab) ? selectedTab : "work";
   const navItems = buildNavItems(user, activeTab, preferences);
+  // The tab you're on, tapped again, goes back to its main page.
+  const pickTab = (id) => {
+    if (id === activeTab) window.dispatchEvent(new CustomEvent(TAB_RESELECT, { detail: id }));
+    setActiveTab(id);
+  };
   const gradesTab = navItems.find((item) => item.id === "grades");
   const gradesActive = activeTab === "grades";
   const ActiveComponent = navItems.find((item) => item.id === activeTab)?.component;
@@ -82,7 +87,7 @@ const Dashboard = ({ user }) => {
     <div className={`bg-background min-h-screen flex flex-col transition-colors duration-200 ${gradesActive ? "grades-shell" : ""}`}>
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={pickTab}
         navItems={navItems.filter((item) => !item.hidden)}
         user={user}
         onOpenSettings={() => setActiveTab("settings")}
@@ -97,7 +102,7 @@ const Dashboard = ({ user }) => {
 
       <BottomNav
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={pickTab}
         navItems={navItems.filter((item) => !item.hidden)}
         onOpenSettings={() => setActiveTab("settings")}
         onSignOut={logout}

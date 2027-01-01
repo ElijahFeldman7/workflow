@@ -6,6 +6,7 @@ import Dropdown from "./Dropdown";
 import { loadSavedGrades, rememberGradeConnection, saveGrades, shouldReconnectGrades, useLegacyGrades } from "../lib/useLegacyGrades";
 import { forgetLogin, hasSavedLogin, loadLogin, saveLogin } from "../lib/gradeCredentials";
 import { schoolYearFor, syncStudentVueClasses } from "../lib/studentvueClasses";
+import { onTabReselect } from "../lib/tabOrder";
 
 const quiet = "rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground disabled:opacity-50";
 const input = "grades-field min-w-0 rounded-md border border-input bg-background px-2.5 py-1.5 text-base text-foreground";
@@ -401,6 +402,7 @@ export default function Grades({ user, active = true, showGraph = false }) {
   const [resume, setResume] = useState(() => shouldReconnectGrades(uid));
   const [authOpen, setAuthOpen] = useState(resume);
   const [selected, setSelected] = useState(null);
+  useEffect(() => onTabReselect("grades", () => setSelected(null)), []);
   const [scenarios, setScenarios] = useState({});
   const [recent, setRecent] = useState([]);
   const [notice, setNotice] = useState("");

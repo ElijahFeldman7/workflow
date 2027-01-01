@@ -54,3 +54,11 @@ export function moveTab(ids, id, over) {
   const at = rest.indexOf(over) + (ids.indexOf(id) < ids.indexOf(over) ? 1 : 0);
   return [...rest.slice(0, at), id, ...rest.slice(at)];
 }
+
+// Tapping the tab you're already on: each tab may go back to its main page.
+export const TAB_RESELECT = "tabreselect";
+export const onTabReselect = (id, run) => {
+  const handler = (event) => event.detail === id && run();
+  window.addEventListener(TAB_RESELECT, handler);
+  return () => window.removeEventListener(TAB_RESELECT, handler);
+};
