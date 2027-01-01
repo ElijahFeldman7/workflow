@@ -17,6 +17,8 @@ export const DEFAULT_PREFS = {
   plannerView: "day",
   // Tabs chosen for the phone bar, left to right. Empty means the default.
   tabOrder: [],
+  // Tabs switched off in the tab editor (Log, Grades and Habits use their own prefs).
+  hiddenTabs: [],
   // Tab the app opens on.
   startTab: "work",
 };
@@ -47,6 +49,9 @@ export function readPrefs() {
         : DEFAULT_PREFS.plannerView,
       tabOrder: Array.isArray(saved.tabOrder)
         ? saved.tabOrder.filter((id) => typeof id === "string")
+        : [],
+      hiddenTabs: Array.isArray(saved.hiddenTabs)
+        ? saved.hiddenTabs.filter((id) => typeof id === "string")
         : [],
       startTab: typeof saved.startTab === "string" ? saved.startTab : DEFAULT_PREFS.startTab,
     };

@@ -2,10 +2,11 @@ import React, { useState } from "react";
 import { useDarkMode } from "../context/DarkModeContext";
 import { PALETTES, usePalette } from "../lib/theme";
 import { useWorkPrefs } from "../lib/workPrefs";
-import { openTabEditor } from "./BottomNav";
+import TabEditor from "./TabEditor";
+import { ALL_TABS, isTabShown } from "../lib/tabOrder";
 import SpaceManager from "./SpaceManager";
 import Dropdown from "./Dropdown";
-import { Section, Row, Switch, selectClass, linkClass } from "./SettingsUI";
+import { Section, Row, Switch, selectClass } from "./SettingsUI";
 import { ref, update } from "firebase/database";
 import { database } from "../firebase";
 import { useCachedValue } from "../lib/useCachedValue";
@@ -57,16 +58,7 @@ const UserSettings = ({ user }) => {
     </Row>
   );
 
-  const startTabs = [
-    ["work", "Work"],
-    workPrefs.showLog && ["log", "Log"],
-    ["notes", "Knowledge"],
-    ["calendar", "Calendar"],
-    workPrefs.showGrades && ["grades", "Grades"],
-    ["focus", "Focus"],
-    !workPrefs.hideHabits && ["habits", "Habits"],
-    ["links", "Links"],
-  ].filter(Boolean);
+  const startTabs = ALL_TABS.filter((tab) => isTabShown(workPrefs, tab.id)).map((tab) => [tab.id, tab.label]);
 
   const fallbackAvatar =
     typeof user?.displayName === "string"
@@ -131,6 +123,7 @@ const UserSettings = ({ user }) => {
 
       <SpaceManager user={user} />
 
+      <div id="tabs" className="scroll-mt-20">
       <Section title="Tabs">
         <Row label="Start on">
           <Dropdown
@@ -141,24 +134,10 @@ const UserSettings = ({ user }) => {
             className={selectClass}
           />
         </Row>
-        <div className="lg:hidden">
-          <Row label="Bottom bar">
-            <button onClick={openTabEditor} aria-label="Edit bottom bar" className={linkClass}>
-              Edit
-            </button>
-          </Row>
-        </div>
-        {toggle("Log", "showLog", undefined, "Show Log tab")}
-        <Row label="Habits">
-          <Switch
-            on={!workPrefs.hideHabits}
-            onClick={() => setWorkPref("hideHabits", !workPrefs.hideHabits)}
-            label="Show Habits tab"
-          />
-        </Row>
-        {toggle("Grades", "showGrades", undefined, "Show Grades tab")}
+        <TabEditor />
         {workPrefs.showGrades && toggle("Grade graph", "showGradeGraph", undefined, "Show grade graph")}
       </Section>
+      </div>
 
       <Section title="Focus">
         {durationRow("work", "Focus length", [15, 20, 25, 30, 45, 50, 60, 90])}

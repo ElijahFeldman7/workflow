@@ -21,10 +21,15 @@ import UserSettings from "./components/UserSettings";
 import { useWorkPrefs } from "./lib/workPrefs";
 import { rememberGradeConnection } from "./lib/useLegacyGrades";
 import { tabFromUrl } from "./lib/pwa";
+import { isTabShown } from "./lib/tabOrder";
 import { useWarmData } from "./lib/useWarmData";
 import { clearCache } from "./lib/localCache";
 
-export const buildNavItems = (user, activeTab, { showGrades, showGradeGraph, showLog, hideHabits }) => [
+export const buildNavItems = (user, activeTab, prefs) => allNavItems(user, activeTab, prefs).filter(
+  (item) => item.hidden || isTabShown(prefs, item.id)
+);
+
+const allNavItems = (user, activeTab, { showGrades, showGradeGraph, showLog, hideHabits }) => [
   { id: "work", label: "Work", component: <WorkTracker user={user} /> },
   ...(showLog ? [{ id: "log", label: "Log", component: <Log user={user} /> }] : []),
   { id: "notes", label: "Knowledge", component: <KnowledgeBase user={user} /> },
@@ -64,7 +69,9 @@ const Dashboard = ({ user }) => {
   useEffect(() => {
     if (!preferences.showGrades) rememberGradeConnection(user.uid, false);
   }, [preferences.showGrades, user.uid]);
-  const activeTab = selectedTab === "grades" && !preferences.showGrades ? "work" : selectedTab;
+  // A tab that's been switched off falls back to Work.
+  const shownIds = buildNavItems(user, "", preferences).map((item) => item.id);
+  const activeTab = shownIds.includes(selectedTab) ? selectedTab : "work";
   const navItems = buildNavItems(user, activeTab, preferences);
   const gradesTab = navItems.find((item) => item.id === "grades");
   const gradesActive = activeTab === "grades";
