@@ -1,4 +1,3 @@
-/** @jest-environment node */
 const { parseDetails } = require("../../api/_studentvue");
 
 const page = (rows) => `<div id="AssignmentsGrid"></div><script>x({"dataSource":${JSON.stringify(rows)}})</script>`;
